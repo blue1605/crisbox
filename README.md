@@ -1,0 +1,150 @@
+# CrisBox
+
+**CrisBox** is a fast, lightweight, native Windows desktop aggregator for messaging and webmail services built with **Rust**, **Tauri v2**, and **Microsoft Edge WebView2**.
+
+It is designed as a lean, ad-free, zero-paywall alternative to Electron-based multi-messenger wrappers. By sharing a single native WebView2 runtime profile and supporting per-service and category-aware hibernation, CrisBox keeps memory usage significantly lower while keeping your chat accounts responsive.
+
+*(Interfața aplicației este disponibilă în limba română.)*
+
+---
+
+## Built-in Services & Custom Apps
+
+### Chat (`auto_load_on_start: true` by default)
+- **WhatsApp** (`https://web.whatsapp.com`)
+- **Discord** (`https://discord.com/app`)
+- **Telegram** (`https://web.telegram.org/k/`)
+- **Messenger** (`https://www.facebook.com/messages/t/`)
+- **Google Messages** (`https://messages.google.com/web`)
+
+### Mail (`auto_load_on_start: false` by default)
+- **Gmail** (`https://mail.google.com/mail/u/0/`)
+- **Yahoo Mail** (`https://mail.yahoo.com/`)
+- **Outlook** (`https://outlook.live.com/mail/0/`)
+
+### Custom Services
+- Add any web app (such as a second Gmail `/mail/u/1/`, Proton Mail, Slack, Microsoft Teams, ChatGPT, etc.) under **Setări → Servicii → + Adaugă serviciu custom**, choosing **Chat** or **Mail** categorization.
+
+---
+
+## Key Features
+
+- **Low-RAM Native Architecture:**
+  - Single shared WebView2 profile (`webview-shared`) for fast cross-service Google authentication and reduced Chromium overhead.
+  - Separate **Auto-Sleep** inactivity timers for **Chat** and **Mail** so heavy webmail tabs hibernate after inactivity while chat apps stay alive for instant notifications.
+  - Manual **Sleep / Wake** per service, **Sleep all inactive**, and Windows **Tray low-memory mode** (`COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW`).
+  - Automatic process crash/unresponsive recovery (`ProcessFailedEventHandler`).
+- **Notifications & Unread Badges:**
+  - Live unread counts and indicators across the sidebar, dynamic Windows Taskbar overlay badge, and dynamic 32x32 System Tray icon + tooltip.
+  - Native Windows Toast notifications with click-to-focus directly into the originating service.
+  - Smart unread parsing (ignores Discord non-mention server channel `•` dots; reads Facebook Messenger nav/unread rows without counting Facebook's global notification bell; reads Gmail & Outlook inbox counts accurately).
+- **Per-Service Controls & Customization:**
+  - Drag-and-drop sidebar reordering, enable/disable toggle per service, zoom (50%–200%), per-service mute, and page navigation (`Back` / `Forward` / `Home` / `Reload`).
+  - **Custom CSS & JS** editor per service with live CSS updates and toggleable built-in UI cleanup presets (Facebook Messenger header removal on `/messages/*`, Yahoo Mail right-rail ad hiding, Outlook ad panel hiding).
+  - Native **Download notifications** via `ICoreWebView2_4::add_DownloadStarting` with a quick **"Deschide folder"** action.
+- **Storage & Cache Management:**
+  - Live disk usage summary for the shared WebView2 profile and reclaimable cache directories.
+  - One-click **Global Cache Cleaner** (`Cache`, `Code Cache`, `GPUCache`, `DawnGraphiteCache`, `DawnWebGPUCache`, `Service Worker\CacheStorage`) without touching cookies or logins.
+- **Portable Backup & Multi-PC Transfer (Acasă ↔ Serviciu):**
+  - **Settings Export / Import (`.json`)**: transfers service list, sidebar order, custom services, zoom, mute, auto-sleep timers, and Custom CSS/JS with zero credentials.
+  - **Encrypted Full Backup with Sessions (`.crisbox`)**: exports configuration, live cookies collected directly from WebView2 `CookieManager`, and session storage (`Local Storage`, `IndexedDB`, `WebStorage`, `File System`) encrypted with **AES-256-GCM** + **PBKDF2-HMAC-SHA256** (`600,000` iterations). Works across different Windows machines without relying on the source machine's DPAPI key.
+  - **Multi-PC Note:** Gmail, Outlook, Yahoo, Discord, and Messenger tolerate transferred sessions directly. For **WhatsApp**, **Telegram**, and **Google Messages**, do not run the exact same cloned session simultaneously on two PCs at the same time; for simultaneous two-PC usage, import `.json` settings only and link the second PC via QR code.
+
+---
+
+## Security Highlights
+
+- **Strict Capability Scoping:** Tauri IPC permissions in [`src-tauri/capabilities/default.json`](src-tauri/capabilities/default.json) are restricted strictly to the local `"shell"` webview; remote service webviews (`svc-*`) cannot invoke native Tauri commands.
+- **Strict Content Security Policy:** [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) enforces `default-src 'self'` and `script-src 'self'` on the local `"shell"` UI.
+- **External URL Allowlist:** `on_navigation`, `on_new_window`, and link unwrapping (`l.facebook.com`, `google.com/url`, `*.safelinks.protection.outlook.com`) validate destination schemes via `is_safe_external_url` (`http`, `https`, `mailto`, `tel` only), blocking `file:`, `javascript:`, `ms-msdt:`, `search-ms:`, and `smb:`.
+- **Rust-Enforced IPC Source Identity:** The `CRISBOX_IPC:` message bridge binds the originating `service_id` in Rust per WebView2 controller rather than trusting the message payload.
+- **Tiered WebView2 Permissions:** Microphone, camera, and file read/write auto-grants are limited strictly to built-in Chat services; Mail and Custom services require standard interactive prompts.
+- **Authenticated Backup Encryption:** `.crisbox` archives authenticate both header and payload (AES-256-GCM AAD) and reject path traversal / ZipSlip entries during staging.
+
+See [`SECURITY.md`](SECURITY.md) for more details.
+
+---
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl` + `1..9` | Switch between enabled services |
+| `Ctrl` + `R` / `F5` | Reload active service |
+| `Ctrl` + `+` / `-` | Zoom in / Zoom out |
+| `Ctrl` + `0` | Reset zoom to 100% |
+| `Ctrl` + `,` | Open / Close Settings overlay |
+| `Right-click` | Quick context menu on any sidebar service |
+
+---
+
+## Development & Building
+
+### Prerequisites (Windows)
+- [Rust toolchain](https://rustup.rs/) (stable MSVC)
+- [Node.js](https://nodejs.org/) (v20+ / v22+)
+- Microsoft Edge WebView2 Runtime (pre-installed on Windows 10/11)
+
+### Setup & Commands
+
+```powershell
+# Install frontend dependencies
+npm install
+
+# Run in development mode
+npm run tauri dev
+
+# Build release executable and NSIS installer
+npm run tauri build
+```
+
+Built outputs on Windows:
+- Portable executable: `src-tauri/target/release/crisbox.exe`
+- Windows installer (NSIS): `src-tauri/target/release/bundle/nsis/CrisBox_0.1.0_x64-setup.exe`
+
+### Verification & Security Checks
+
+```powershell
+npx tsc --noEmit
+npm audit
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo audit --file src-tauri/Cargo.lock
+```
+
+---
+
+## Project Structure
+
+```text
+├── index.html                   # CrisBox shell UI markup
+├── src/                         # TypeScript frontend shell (sidebar, topbar, settings, icons)
+│   ├── main.ts
+│   ├── icons.ts
+│   ├── styles.css
+│   └── types.ts
+├── src-tauri/                   # Rust + Tauri v2 backend
+│   ├── Cargo.toml
+│   ├── tauri.conf.json
+│   ├── capabilities/default.json
+│   └── src/
+│       ├── lib.rs               # App setup, window lifecycle & Tauri IPC commands
+│       ├── config.rs            # AppConfig / ServiceConfig persistence & normalization
+│       ├── services.rs          # Built-in definitions, OAuth/SafeLinks routing & unread parsers
+│       ├── webview_manager.rs   # WebView2 controllers, hibernation, downloads & cookies
+│       ├── backup.rs            # Encrypted .crisbox bundles, staging & cache management
+│       ├── inject.rs            # Notification, shortcut, unread & custom CSS/JS injection
+│       ├── notifications.rs     # Native Windows Toast notifications
+│       ├── state.rs             # Thread-safe runtime snapshot state
+│       └── tray.rs              # Dynamic taskbar badge & system tray rendering
+├── .github/workflows/ci.yml     # Automated Windows CI checks
+├── CHANGELOG.md
+├── SECURITY.md
+└── LICENSE
+```
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
