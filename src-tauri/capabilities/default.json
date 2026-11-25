@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability restricted strictly to the CrisBox shell UI webview",
+  "webviews": ["shell"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "opener:default",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled"
+  ]
+}
