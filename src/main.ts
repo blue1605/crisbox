@@ -5,7 +5,7 @@ import { getMuteIconSvg, getServiceAccent, getServiceIconSvg } from './icons';
 import type {
   BackupExportResult,
   BackupImportResult,
-  DownloadStartedEvent,
+  DownloadUpdatedEvent,
   ServiceCategory,
   ServiceConfig,
   ServiceRuntimeSnapshot,
@@ -17,6 +17,8 @@ let snapshot: ShellSnapshot | null = null;
 let currentTab: 'general' | 'services' | 'custom' = 'general';
 let selectedCustomServiceId = 'messenger';
 let toastTimer: number | null = null;
+let downloadHideTimer: number | null = null;
+let lastDownloadPath: string | null = null;
 let suppressNextClick = false;
 let backupBusy = false;
 let wasOverlayOpen = false;
@@ -26,6 +28,10 @@ const elTopbarIcon = document.getElementById('topbar-icon')!;
 const elTopbarName = document.getElementById('topbar-name')!;
 const elTopbarStatus = document.getElementById('topbar-status')!;
 const elTopbarMutedPill = document.getElementById('topbar-muted-pill')!;
+const elTopbarDownload = document.getElementById('topbar-download')!;
+const elBtnTopbarDownloadOpen = document.getElementById('btn-topbar-download-open') as HTMLButtonElement;
+const elTopbarDownloadText = document.getElementById('topbar-download-text')!;
+const elBtnTopbarDownloadClose = document.getElementById('btn-topbar-download-close') as HTMLButtonElement;
 const elZoomReset = document.getElementById('btn-zoom-reset')!;
 const elMuteIconSlot = document.getElementById('mute-icon-slot')!;
 const elBtnMute = document.getElementById('btn-mute')!;
@@ -45,6 +51,12 @@ const elOptStartMinimized = document.getElementById('opt-start-minimized') as HT
 const elOptMinimizeTray = document.getElementById('opt-minimize-tray') as HTMLInputElement;
 const elOptHibernateMins = document.getElementById('opt-hibernate-mins') as HTMLSelectElement;
 const elOptHibernateMailMins = document.getElementById('opt-hibernate-mail-mins') as HTMLSelectElement;
+const elDownloadDirDisplay = document.getElementById('download-dir-display')!;
+const elBtnPickDownloadDir = document.getElementById('btn-pick-download-dir') as HTMLButtonElement;
+const elBtnResetDownloadDir = document.getElementById('btn-reset-download-dir') as HTMLButtonElement;
+const elBtnOpenDownloadDirSettings = document.getElementById(
+  'btn-open-download-dir-settings',
+) as HTMLButtonElement;
 
 const elBackupPassphrase = document.getElementById('backup-passphrase') as HTMLInputElement;
 const elBtnExportSettings = document.getElementById('btn-export-settings') as HTMLButtonElement;
@@ -590,6 +602,52 @@ function renderCustomTab() {
   elCustomJsInput.value = svc.custom_js;
 }
 
+function renderDownloadDirDisplay(custom: string | null, effective: string) {
+  if (custom) {
+    elDownloadDirDisplay.textContent = custom;
+    elBtnResetDownloadDir.disabled = false;
+  } else {
+    elDownloadDirDisplay.textContent = effective
+      ? `Implicit Windows (${effective})`
+      : 'Implicit Windows';
+    elBtnResetDownloadDir.disabled = true;
+  }
+}
+
+async function refreshDownloadDir() {
+  try {
+    const [custom, effective] = await invoke<[string | null, string]>('get_download_dir');
+    renderDownloadDirDisplay(custom, effective);
+  } catch {
+    elDownloadDirDisplay.textContent = 'Implicit Windows';
+  }
+}
+
+function updateTopbarDownload(ev: DownloadUpdatedEvent) {
+  lastDownloadPath = ev.path;
+  elTopbarDownload.classList.remove('hidden', 'is-started', 'is-completed', 'is-interrupted');
+  elTopbarDownload.classList.add(`is-${ev.state}`);
+
+  if (ev.state === 'started') {
+    elTopbarDownloadText.textContent = `Se descarcă: ${ev.filename}`;
+  } else if (ev.state === 'completed') {
+    elTopbarDownloadText.textContent = `Salvat: ${ev.filename}`;
+  } else {
+    elTopbarDownloadText.textContent = `Întrerupt: ${ev.filename}`;
+  }
+  elBtnTopbarDownloadOpen.title = `${ev.path} • Click pentru a deschide în folder`;
+
+  if (downloadHideTimer !== null) {
+    window.clearTimeout(downloadHideTimer);
+    downloadHideTimer = null;
+  }
+  if (ev.state !== 'started') {
+    downloadHideTimer = window.setTimeout(() => {
+      elTopbarDownload.classList.add('hidden');
+    }, 25000);
+  }
+}
+
 function selectTab(tab: 'general' | 'services' | 'custom') {
   currentTab = tab;
   document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((btn) => {
@@ -606,6 +664,7 @@ function selectTab(tab: 'general' | 'services' | 'custom') {
   } else {
     renderGeneralSettings();
     void refreshStorageStats();
+    void refreshDownloadDir();
   }
 }
 
@@ -621,6 +680,7 @@ function renderAll(next: ShellSnapshot) {
     }
     if (!wasOverlayOpen && currentTab === 'general') {
       void refreshStorageStats();
+      void refreshDownloadDir();
     }
   }
   wasOverlayOpen = snapshot.overlay_open;
@@ -737,6 +797,52 @@ function bindEvents() {
   document.getElementById('btn-open-external')!.addEventListener('click', () => {
     const svc = activeService();
     if (svc) void invoke('open_service_external', { serviceId: svc.id });
+  });
+
+  document.getElementById('btn-open-downloads')!.addEventListener('click', () => {
+    void invoke('open_download_dir');
+  });
+
+  elBtnTopbarDownloadOpen.addEventListener('click', () => {
+    if (lastDownloadPath) {
+      void invoke('reveal_path', { path: lastDownloadPath });
+    } else {
+      void invoke('open_download_dir');
+    }
+  });
+
+  elBtnTopbarDownloadClose.addEventListener('click', () => {
+    elTopbarDownload.classList.add('hidden');
+    if (downloadHideTimer !== null) {
+      window.clearTimeout(downloadHideTimer);
+      downloadHideTimer = null;
+    }
+  });
+
+  elBtnPickDownloadDir.addEventListener('click', async () => {
+    try {
+      const picked = await invoke<string | null>('pick_download_dir');
+      if (picked) {
+        renderDownloadDirDisplay(picked, picked);
+        showToast(`Folderul de descărcări a fost setat: ${picked}`);
+      }
+    } catch (err) {
+      showToast(`Eroare: ${String(err)}`);
+    }
+  });
+
+  elBtnResetDownloadDir.addEventListener('click', async () => {
+    try {
+      const effective = await invoke<string>('reset_download_dir');
+      renderDownloadDirDisplay(null, effective);
+      showToast(`Folderul de descărcări a revenit la implicit (${effective}).`);
+    } catch (err) {
+      showToast(`Eroare: ${String(err)}`);
+    }
+  });
+
+  elBtnOpenDownloadDirSettings.addEventListener('click', () => {
+    void invoke('open_download_dir');
   });
 
   document.getElementById('btn-save-general')!.addEventListener('click', async () => {
@@ -1007,14 +1113,8 @@ async function init() {
     selectedCustomServiceId = event.payload;
     selectTab('custom');
   });
-  await listen<DownloadStartedEvent>('crisbox://download-started', (event) => {
-    const { filename, path } = event.payload;
-    showToast(`Se descarcă ${filename}`, {
-      label: 'Deschide folder',
-      onClick: () => {
-        void invoke('reveal_path', { path });
-      },
-    });
+  await listen<DownloadUpdatedEvent>('crisbox://download-updated', (event) => {
+    updateTopbarDownload(event.payload);
   });
   await listen<number>('crisbox://import-applied', (event) => {
     showToast(`Sesiunile și setările au fost restaurate (${event.payload} cookie-uri).`);

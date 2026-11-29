@@ -442,6 +442,59 @@ async fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn get_download_dir(app: AppHandle) -> Result<(Option<String>, String), String> {
+    let custom = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        guard.config.download_dir.clone()
+    };
+    let effective = webview_manager::get_effective_download_folder(&app).await?;
+    Ok((custom, effective))
+}
+
+#[tauri::command]
+async fn pick_download_dir(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = rfd::AsyncFileDialog::new()
+        .set_title("Alege folderul de descărcări CrisBox")
+        .pick_folder()
+        .await;
+    let Some(handle) = picked else {
+        return Ok(None);
+    };
+    let dir_str = handle.path().to_string_lossy().into_owned();
+    let effective = webview_manager::init_and_apply_download_folder(&app, Some(dir_str.clone())).await?;
+    {
+        let state = app.state::<AppState>();
+        let mut guard = state.inner.lock().expect("AppState mutex poisoned");
+        guard.config.download_dir = Some(effective.clone());
+        config::save_config(&app, &guard.config)?;
+    }
+    webview_manager::emit_state(&app);
+    Ok(Some(effective))
+}
+
+#[tauri::command]
+async fn reset_download_dir(app: AppHandle) -> Result<String, String> {
+    let effective = webview_manager::init_and_apply_download_folder(&app, None).await?;
+    {
+        let state = app.state::<AppState>();
+        let mut guard = state.inner.lock().expect("AppState mutex poisoned");
+        guard.config.download_dir = None;
+        config::save_config(&app, &guard.config)?;
+    }
+    webview_manager::emit_state(&app);
+    Ok(effective)
+}
+
+#[tauri::command]
+async fn open_download_dir(app: AppHandle) -> Result<(), String> {
+    let dir = webview_manager::get_effective_download_folder(&app).await?;
+    app.opener()
+        .open_path(dir, None::<&str>)
+        .map_err(|e| format!("Nu pot deschide folderul de descărcări: {e}"))
+}
+
+#[tauri::command]
 async fn export_settings_json(app: AppHandle) -> Result<Option<String>, String> {
     let picked = rfd::AsyncFileDialog::new()
         .set_title("Exportă setări CrisBox")
@@ -460,6 +513,7 @@ async fn export_settings_json(app: AppHandle) -> Result<Option<String>, String> 
         guard.config.clone()
     };
     cfg.window_state = None;
+    cfg.download_dir = None;
 
     tokio::task::spawn_blocking(move || config::save_config_to_path(&dest, &cfg).map(|_| dest))
         .await
@@ -514,6 +568,7 @@ async fn import_settings_json(app: AppHandle) -> Result<Option<usize>, String> {
         let state = app.state::<AppState>();
         let mut guard = state.inner.lock().expect("AppState mutex poisoned");
         imported.window_state = guard.config.window_state.clone();
+        imported.download_dir = guard.config.download_dir.clone();
         imported.autostart_enabled = guard.config.autostart_enabled;
         for svc in &imported.services {
             guard
@@ -1031,6 +1086,12 @@ pub fn run() {
                 } else if applied_import {
                     let _ = app_for_init.emit_to("shell", "crisbox://import-applied", 0usize);
                 }
+                let configured_dl_dir = {
+                    let state = app_for_init.state::<AppState>();
+                    let guard = state.inner.lock().expect("AppState mutex poisoned");
+                    guard.config.download_dir.clone()
+                };
+                let _ = webview_manager::init_and_apply_download_folder(&app_for_init, configured_dl_dir).await;
                 let _ = webview_manager::switch_service(&app_for_init, &initial_service);
                 webview_manager::resize_all_webviews(&app_for_init);
                 for svc_id in preload_services {
@@ -1078,6 +1139,10 @@ pub fn run() {
             clear_global_cache,
             cleanup_legacy_backups,
             reveal_path,
+            get_download_dir,
+            pick_download_dir,
+            reset_download_dir,
+            open_download_dir,
             export_settings_json,
             import_settings_json,
             export_full_backup,

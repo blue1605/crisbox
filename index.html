@@ -55,6 +55,14 @@
             <span id="topbar-muted-pill" class="status-pill status-muted hidden">Mut</span>
           </div>
 
+          <div id="topbar-download" class="topbar-download hidden">
+            <button id="btn-topbar-download-open" class="topbar-download-main" type="button" title="Click pentru a deschide fișierul în folder">
+              <span class="dl-dot" aria-hidden="true"></span>
+              <span id="topbar-download-text" class="topbar-download-text"></span>
+            </button>
+            <button id="btn-topbar-download-close" class="topbar-download-close" type="button" title="Ascunde">×</button>
+          </div>
+
           <div class="topbar-actions">
             <div class="nav-group" role="group" aria-label="Navigare pagină">
               <button id="btn-nav-back" class="top-btn top-btn-compact" type="button" title="Înapoi în pagină">←</button>
@@ -90,6 +98,14 @@
 
             <button id="btn-custom-code" class="top-btn" type="button" title="Editor Custom CSS / JS pentru acest serviciu">
               <span>&lt;/&gt;</span>
+            </button>
+
+            <button id="btn-open-downloads" class="top-btn" type="button" title="Deschide folderul de descărcări">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
             </button>
 
             <button id="btn-open-external" class="top-btn" type="button" title="Deschide în browserul implicit">
@@ -195,6 +211,18 @@
                         <option value="30">După 30 minute</option>
                         <option value="60">După 60 minute</option>
                       </select>
+                    </div>
+
+                    <div class="setting-row">
+                      <div>
+                        <div class="setting-title">Folder descărcări</div>
+                        <div id="download-dir-display" class="setting-desc">Implicit Windows</div>
+                      </div>
+                      <div class="backup-controls">
+                        <button id="btn-pick-download-dir" class="btn-secondary btn-sm" type="button">Alege folder...</button>
+                        <button id="btn-reset-download-dir" class="btn-ghost btn-sm" type="button">Implicit Windows</button>
+                        <button id="btn-open-download-dir-settings" class="btn-secondary btn-sm" type="button">Deschide</button>
+                      </div>
                     </div>
 
                     <div class="actions-bar actions-bar-split">

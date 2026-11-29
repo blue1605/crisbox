@@ -314,6 +314,103 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+
+.topbar-download {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  max-width: 340px;
+  min-width: 0;
+  flex: 0 1 auto;
+  border-radius: 999px;
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  background: rgba(249, 115, 22, 0.12);
+  overflow: hidden;
+}
+
+.topbar-download.is-completed {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.topbar-download.is-interrupted {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.topbar-download-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  min-width: 0;
+  padding: 0 8px 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.topbar-download-main:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dl-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.topbar-download.is-started .dl-dot {
+  animation: dlPulse 1.2s ease-in-out infinite;
+}
+
+.topbar-download.is-completed .dl-dot {
+  background: var(--success);
+}
+
+.topbar-download.is-interrupted .dl-dot {
+  background: var(--danger);
+}
+
+@keyframes dlPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+.topbar-download-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-download-close {
+  height: 100%;
+  padding: 0 8px 0 5px;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.topbar-download-close:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .top-btn {

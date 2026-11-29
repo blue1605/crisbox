@@ -54,6 +54,8 @@ pub struct AppConfig {
     pub start_minimized_to_tray: bool,
     pub autostart_enabled: bool,
     #[serde(default)]
+    pub download_dir: Option<String>,
+    #[serde(default)]
     pub window_state: Option<WindowState>,
     pub services: Vec<ServiceConfig>,
 }
@@ -88,6 +90,7 @@ impl Default for AppConfig {
             minimize_to_tray: true,
             start_minimized_to_tray: false,
             autostart_enabled: false,
+            download_dir: None,
             window_state: None,
             services,
         }
@@ -123,6 +126,12 @@ impl AppConfig {
                 .map(|u| (u.scheme() == "http" || u.scheme() == "https") && u.host_str().is_some())
                 .unwrap_or(false)
         });
+        self.download_dir = self
+            .download_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string());
         if !self.services.iter().any(|s| s.enabled) {
             if let Some(first) = self.services.first_mut() {
                 first.enabled = true;
@@ -314,6 +323,7 @@ mod tests {
         cfg.normalize();
 
         assert!(cfg.window_state.is_none());
+        assert!(cfg.download_dir.is_none());
         assert_eq!(cfg.services[0].id, "whatsapp");
         assert!(cfg.services[0].enabled);
         assert!(cfg.services[0].muted);

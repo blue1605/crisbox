@@ -34,6 +34,7 @@ export interface AppConfig {
   minimize_to_tray: boolean;
   start_minimized_to_tray: boolean;
   autostart_enabled: boolean;
+  download_dir?: string | null;
   window_state?: WindowState | null;
   services: ServiceConfig[];
 }
@@ -73,8 +74,9 @@ export interface BackupImportResult {
   restarting: boolean;
 }
 
-export interface DownloadStartedEvent {
+export interface DownloadUpdatedEvent {
   service_id: string;
   filename: string;
   path: string;
+  state: 'started' | 'completed' | 'interrupted';
 }

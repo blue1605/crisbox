@@ -224,6 +224,7 @@ pub fn build_zip_bundle(
 ) -> Result<(Vec<u8>, usize), String> {
     let mut cfg_clean = cfg.clone();
     cfg_clean.window_state = None;
+    cfg_clean.download_dir = None;
 
     let cfg_bytes = serde_json::to_vec_pretty(&cfg_clean)
         .map_err(|e| format!("Eroare la serializarea config.json: {e}"))?;
@@ -458,10 +459,11 @@ pub fn apply_pending_import_if_present(app: &AppHandle) -> bool {
     let Ok(cfg_path) = config::config_file_path(app) else {
         return false;
     };
-    let existing_autostart = if cfg_path.exists() {
-        config::load_config_from_path(&cfg_path).autostart_enabled
+    let (existing_autostart, existing_download_dir) = if cfg_path.exists() {
+        let local_cfg = config::load_config_from_path(&cfg_path);
+        (local_cfg.autostart_enabled, local_cfg.download_dir)
     } else {
-        false
+        (false, None)
     };
 
     let staged_cfg_path = staging_dir.join("config.json");
@@ -470,6 +472,7 @@ pub fn apply_pending_import_if_present(app: &AppHandle) -> bool {
             cfg.normalize();
             cfg.window_state = None;
             cfg.autostart_enabled = existing_autostart;
+            cfg.download_dir = existing_download_dir;
             let _ = config::save_config_to_path(&cfg_path, &cfg);
         }
     }

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use tauri::webview::Color;
@@ -12,6 +12,7 @@ use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 const DARK_BG_COLOR: Color = Color(13, 15, 24, 255);
+static SYSTEM_DEFAULT_DOWNLOAD_DIR: OnceLock<String> = OnceLock::new();
 
 use crate::backup::ExportedCookie;
 use crate::config::{self, ServiceConfig};
@@ -24,10 +25,11 @@ use crate::state::{now_epoch_secs, AppState, ServiceStatus};
 use crate::{inject, notifications, tray};
 
 #[derive(Debug, Clone, Serialize)]
-struct DownloadStartedPayload {
+struct DownloadUpdatedPayload {
     service_id: String,
     filename: String,
     path: String,
+    state: &'static str,
 }
 
 pub fn shared_webview_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -291,10 +293,11 @@ fn update_service_unread(app: &AppHandle, service_id: &str, title: &str) {
 fn configure_windows_webview2(app: &AppHandle, webview: &Webview, service_id: &str, muted: bool) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2Profile3, ICoreWebView2_13, ICoreWebView2_4, ICoreWebView2_8,
-        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
-        COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ,
-        COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE, COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS,
-        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
+        COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED, COREWEBVIEW2_PERMISSION_KIND,
+        COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+        COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE,
+        COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
         COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS,
         COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
         COREWEBVIEW2_PROCESS_FAILED_KIND,
@@ -306,7 +309,7 @@ fn configure_windows_webview2(app: &AppHandle, webview: &Webview, service_id: &s
     };
     use webview2_com::{
         take_pwstr, DownloadStartingEventHandler, PermissionRequestedEventHandler,
-        ProcessFailedEventHandler, WebMessageReceivedEventHandler,
+        ProcessFailedEventHandler, StateChangedEventHandler, WebMessageReceivedEventHandler,
     };
     use windows_core::Interface;
 
@@ -416,28 +419,84 @@ fn configure_windows_webview2(app: &AppHandle, webview: &Webview, service_id: &s
         }));
         let _ = core.add_ProcessFailed(&pf_handler, &mut pf_token);
 
-        // 5. Notify shell UI when a file download starts inside a service webview
+        // 5. Notify shell UI when a file download starts and track completion in Topbar
         if let Ok(core4) = core.cast::<ICoreWebView2_4>() {
             let mut dl_token: i64 = 0;
             let dl_handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(args) = args {
                     let mut pwstr = windows_core::PWSTR::null();
                     if args.ResultFilePath(&mut pwstr).is_ok() && !pwstr.is_null() {
-                        let path = take_pwstr(pwstr);
-                        let filename = Path::new(&path)
+                        let initial_path = take_pwstr(pwstr);
+                        let initial_filename = Path::new(&initial_path)
                             .file_name()
                             .map(|n| n.to_string_lossy().into_owned())
                             .filter(|n| !n.is_empty())
-                            .unwrap_or_else(|| path.clone());
+                            .unwrap_or_else(|| initial_path.clone());
                         let _ = app_for_dl.emit_to(
                             "shell",
-                            "crisbox://download-started",
-                            DownloadStartedPayload {
+                            "crisbox://download-updated",
+                            DownloadUpdatedPayload {
                                 service_id: svc_for_dl.clone(),
-                                filename,
-                                path,
+                                filename: initial_filename.clone(),
+                                path: initial_path.clone(),
+                                state: "started",
                             },
                         );
+
+                        if let Ok(op) = args.DownloadOperation() {
+                            let app_for_state = app_for_dl.clone();
+                            let svc_for_state = svc_for_dl.clone();
+                            let fallback_path = initial_path;
+                            let mut st_token: i64 = 0;
+                            let st_handler = StateChangedEventHandler::create(Box::new(
+                                move |sender, _| {
+                                    if let Some(dl_op) = sender {
+                                        let mut st = COREWEBVIEW2_DOWNLOAD_STATE(0);
+                                        if dl_op.State(&mut st).is_ok() {
+                                            let next_state =
+                                                if st == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
+                                                    Some("completed")
+                                                } else if st
+                                                    == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
+                                                {
+                                                    Some("interrupted")
+                                                } else {
+                                                    None
+                                                };
+                                            if let Some(state_str) = next_state {
+                                                let mut final_p = windows_core::PWSTR::null();
+                                                let final_path = if dl_op
+                                                    .ResultFilePath(&mut final_p)
+                                                    .is_ok()
+                                                    && !final_p.is_null()
+                                                {
+                                                    take_pwstr(final_p)
+                                                } else {
+                                                    fallback_path.clone()
+                                                };
+                                                let final_name = Path::new(&final_path)
+                                                    .file_name()
+                                                    .map(|n| n.to_string_lossy().into_owned())
+                                                    .filter(|n| !n.is_empty())
+                                                    .unwrap_or_else(|| initial_filename.clone());
+                                                let _ = app_for_state.emit_to(
+                                                    "shell",
+                                                    "crisbox://download-updated",
+                                                    DownloadUpdatedPayload {
+                                                        service_id: svc_for_state.clone(),
+                                                        filename: final_name,
+                                                        path: final_path,
+                                                        state: state_str,
+                                                    },
+                                                );
+                                            }
+                                        }
+                                    }
+                                    Ok(())
+                                },
+                            ));
+                            let _ = op.add_StateChanged(&st_handler, &mut st_token);
+                        }
                     }
                 }
                 Ok(())
@@ -1486,4 +1545,105 @@ pub async fn restore_cookies_via_shell(
     _cookies: Vec<ExportedCookie>,
 ) -> Result<usize, String> {
     Ok(0)
+}
+
+#[cfg(windows)]
+pub async fn init_and_apply_download_folder(
+    app: &AppHandle,
+    custom_dir: Option<String>,
+) -> Result<String, String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_13;
+    use webview2_com::take_pwstr;
+    use windows_core::{Interface, HSTRING, PWSTR};
+
+    let shell = app
+        .get_webview("shell")
+        .ok_or_else(|| "WebView-ul shell nu este disponibil.".to_string())?;
+
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
+    let tx_slot = Arc::new(Mutex::new(Some(tx)));
+
+    let dispatch_res = shell.with_webview(move |platform_wv| unsafe {
+        let finish = |res: Result<String, String>| {
+            if let Some(sender) = tx_slot.lock().ok().and_then(|mut g| g.take()) {
+                let _ = sender.send(res);
+            }
+        };
+
+        let Ok(core) = platform_wv.controller().CoreWebView2() else {
+            finish(Err("CoreWebView2 indisponibil.".to_string()));
+            return;
+        };
+        let Ok(core13) = core.cast::<ICoreWebView2_13>() else {
+            finish(Err("ICoreWebView2_13 indisponibil.".to_string()));
+            return;
+        };
+        let Ok(profile) = core13.Profile() else {
+            finish(Err("Profile WebView2 indisponibil.".to_string()));
+            return;
+        };
+
+        let sys_default = SYSTEM_DEFAULT_DOWNLOAD_DIR
+            .get_or_init(|| {
+                let mut pwstr = PWSTR::null();
+                if profile.DefaultDownloadFolderPath(&mut pwstr).is_ok() && !pwstr.is_null() {
+                    take_pwstr(pwstr)
+                } else {
+                    String::new()
+                }
+            })
+            .clone();
+
+        let target = custom_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|d| !d.is_empty() && Path::new(d).is_dir())
+            .map(|d| d.to_string())
+            .unwrap_or(sys_default);
+
+        if target.is_empty() {
+            finish(Err("Nu pot determina folderul de descărcări.".to_string()));
+            return;
+        }
+
+        if let Err(e) = profile.SetDefaultDownloadFolderPath(&HSTRING::from(target.as_str())) {
+            finish(Err(format!("Nu pot seta folderul de descărcări: {e}")));
+            return;
+        }
+        finish(Ok(target));
+    });
+
+    if let Err(e) = dispatch_res {
+        return Err(format!("Eroare with_webview la folderul de descărcări: {e}"));
+    }
+
+    tokio::time::timeout(std::time::Duration::from_secs(5), rx)
+        .await
+        .map_err(|_| "Timeout la configurarea folderului de descărcări.".to_string())?
+        .map_err(|_| "Canal închis la configurarea folderului de descărcări.".to_string())?
+}
+
+#[cfg(not(windows))]
+pub async fn init_and_apply_download_folder(
+    _app: &AppHandle,
+    custom_dir: Option<String>,
+) -> Result<String, String> {
+    Ok(custom_dir.unwrap_or_default())
+}
+
+pub async fn get_effective_download_folder(app: &AppHandle) -> Result<String, String> {
+    let custom_dir = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        guard.config.download_dir.clone()
+    };
+    if let Some(dir) = custom_dir.filter(|d| Path::new(d).is_dir()) {
+        return Ok(dir);
+    }
+    if let Some(sys) = SYSTEM_DEFAULT_DOWNLOAD_DIR.get() {
+        if !sys.is_empty() {
+            return Ok(sys.clone());
+        }
+    }
+    init_and_apply_download_folder(app, None).await
 }
