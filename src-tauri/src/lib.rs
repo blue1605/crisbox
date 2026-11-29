@@ -495,6 +495,11 @@ async fn open_download_dir(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn set_telegram_variant(app: AppHandle, variant: String) -> Result<String, String> {
+    webview_manager::set_telegram_variant(&app, &variant)
+}
+
+#[tauri::command]
 async fn export_settings_json(app: AppHandle) -> Result<Option<String>, String> {
     let picked = rfd::AsyncFileDialog::new()
         .set_title("Exportă setări CrisBox")
@@ -669,7 +674,7 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
         .get_window("main")
         .ok_or_else(|| "Fereastra principală nu există".to_string())?;
 
-    let (svc_name, is_muted, is_sleeping, prevent_hibernate) = {
+    let (svc_name, svc_url, is_muted, is_sleeping, prevent_hibernate) = {
         let state = app.state::<AppState>();
         let guard = state.inner.lock().expect("AppState mutex poisoned");
         let svc = guard
@@ -683,6 +688,7 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
             .unwrap_or(true);
         (
             svc.name.clone(),
+            svc.url.clone(),
             svc.muted,
             sleeping,
             svc.prevent_hibernate,
@@ -706,7 +712,7 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
         "Nu hiberna automat"
     };
 
-    let menu = MenuBuilder::new(&app)
+    let mut builder = MenuBuilder::new(&app)
         .item(
             &MenuItemBuilder::with_id(format!("ctx:open:{service_id}"), format!("Deschide {svc_name}"))
                 .build(&app)
@@ -751,7 +757,23 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
             )
             .build(&app)
             .map_err(|e| e.to_string())?,
-        )
+        );
+
+    if service_id == "telegram" {
+        let is_web_a = svc_url.contains("/a");
+        let (tg_action, tg_label) = if is_web_a {
+            ("tg_switch_k", "Comută pe Telegram Web K")
+        } else {
+            ("tg_switch_a", "Comută pe Telegram Web A")
+        };
+        builder = builder.item(
+            &MenuItemBuilder::with_id(format!("ctx:{tg_action}:telegram"), tg_label)
+                .build(&app)
+                .map_err(|e| e.to_string())?,
+        );
+    }
+
+    let menu = builder
         .separator()
         .item(
             &MenuItemBuilder::with_id(
@@ -812,6 +834,12 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
                     }
                     "sleep" => {
                         let _ = webview_manager::hibernate_service(&app_bg, &service_id).await;
+                    }
+                    "tg_switch_a" => {
+                        let _ = webview_manager::set_telegram_variant(&app_bg, "a");
+                    }
+                    "tg_switch_k" => {
+                        let _ = webview_manager::set_telegram_variant(&app_bg, "k");
                     }
                     "toggle_mute" => {
                         let next_muted = {
@@ -1143,6 +1171,7 @@ pub fn run() {
             pick_download_dir,
             reset_download_dir,
             open_download_dir,
+            set_telegram_variant,
             export_settings_json,
             import_settings_json,
             export_full_backup,

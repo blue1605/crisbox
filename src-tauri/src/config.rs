@@ -409,6 +409,17 @@ mod tests {
     }
 
     #[test]
+    fn normalize_preserves_telegram_web_a_variant() {
+        let mut cfg = AppConfig::default();
+        cfg.service_mut("telegram").unwrap().url = "https://web.telegram.org/a/".to_string();
+        cfg.normalize();
+        assert_eq!(
+            cfg.service("telegram").unwrap().url,
+            "https://web.telegram.org/a/"
+        );
+    }
+
+    #[test]
     fn defaults_and_migrates_from_legacy_rustbox_config() {
         let def = AppConfig::default();
         assert_eq!(def.auto_hibernate_minutes, 0);

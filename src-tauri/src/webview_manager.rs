@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -41,6 +42,26 @@ pub fn shared_webview_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&shared_dir)
         .map_err(|e| format!("Nu pot crea directorul partajat WebView2: {e}"))?;
     Ok(shared_dir)
+}
+
+fn append_diagnostic_log(app: &AppHandle, line: &str) {
+    let Ok(local_data) = app.path().app_local_data_dir() else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&local_data);
+    let log_path = local_data.join("diagnostics.log");
+    if let Ok(meta) = std::fs::metadata(&log_path) {
+        if meta.len() > 262_144 {
+            let _ = std::fs::remove_file(&log_path);
+        }
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        let _ = writeln!(file, "[{}] {line}", now_epoch_secs());
+    }
 }
 
 pub fn service_webview_label(service_id: &str) -> String {
@@ -315,6 +336,8 @@ fn configure_windows_webview2(app: &AppHandle, webview: &Webview, service_id: &s
 
     let app_for_msg = app.clone();
     let svc_for_msg = service_id.to_string();
+    let app_for_pf = app.clone();
+    let svc_for_pf = service_id.to_string();
     let app_for_dl = app.clone();
     let svc_for_dl = service_id.to_string();
     let is_builtin_chat = find_service_def(service_id)
@@ -396,6 +419,10 @@ fn configure_windows_webview2(app: &AppHandle, webview: &Webview, service_id: &s
             if let Some(args) = args {
                 let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND(0);
                 if args.ProcessFailedKind(&mut kind).is_ok() {
+                    append_diagnostic_log(
+                        &app_for_pf,
+                        &format!("ProcessFailed service={svc_for_pf} kind={}", kind.0),
+                    );
                     let should_reload = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                         || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
                         || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED
@@ -567,6 +594,9 @@ fn wake_webview2_surface(webview: &Webview) {
         let _ = controller.SetIsVisible(true);
         let _ = controller.NotifyParentWindowPositionChanged();
     });
+    let _ = webview.eval(
+        "requestAnimationFrame(() => { try { window.dispatchEvent(new Event('resize')); const el = document.documentElement; if (el) { const prev = el.style.transform; el.style.transform = 'translateZ(0)'; requestAnimationFrame(() => { el.style.transform = prev; }); } } catch (_) {} });",
+    );
 }
 
 #[cfg(not(windows))]
@@ -1646,4 +1676,37 @@ pub async fn get_effective_download_folder(app: &AppHandle) -> Result<String, St
         }
     }
     init_and_apply_download_folder(app, None).await
+}
+
+pub fn set_telegram_variant(app: &AppHandle, variant: &str) -> Result<String, String> {
+    let target_url = match variant {
+        "a" | "A" => "https://web.telegram.org/a/".to_string(),
+        "k" | "K" => "https://web.telegram.org/k/".to_string(),
+        _ => return Err("Variantă Telegram invalidă (alege Web K sau Web A).".to_string()),
+    };
+
+    {
+        let state = app.state::<AppState>();
+        let mut guard = state.inner.lock().expect("AppState mutex poisoned");
+        let svc = guard
+            .config
+            .service_mut("telegram")
+            .ok_or_else(|| "Serviciul Telegram nu există în configurație.".to_string())?;
+        svc.url = target_url.clone();
+        config::save_config(app, &guard.config)?;
+    }
+
+    if let Some(wv) = app.get_webview(&service_webview_label("telegram")) {
+        wake_webview2_surface(&wv);
+        if let Ok(parsed) = Url::parse(&target_url) {
+            if wv.navigate(parsed).is_err() {
+                if let Ok(url_json) = serde_json::to_string(&target_url) {
+                    let _ = wv.eval(format!("window.location.href = {url_json};"));
+                }
+            }
+        }
+    }
+
+    emit_state(app);
+    Ok(target_url)
 }

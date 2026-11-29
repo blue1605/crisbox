@@ -419,6 +419,18 @@ function renderServicesTab() {
     const removeBtnHtml = svc.is_custom
       ? '<button type="button" class="btn-danger btn-sm svc-remove-btn">Șterge</button>'
       : '';
+    const tgVariant = svc.url.includes('/a') ? 'a' : 'k';
+    const tgVariantRowHtml =
+      svc.id === 'telegram'
+        ? `
+        <div class="svc-card-inline">
+          <span>Versiune Telegram Web</span>
+          <select class="select-input svc-tg-variant">
+            <option value="k" ${tgVariant === 'k' ? 'selected' : ''}>Web K (clasic)</option>
+            <option value="a" ${tgVariant === 'a' ? 'selected' : ''}>Web A (React — stabil la video/sleep)</option>
+          </select>
+        </div>`
+        : '';
 
     card.innerHTML = `
       <div class="svc-card-head">
@@ -455,6 +467,7 @@ function renderServicesTab() {
           <span>Zoom (<strong class="svc-zoom-val">${Math.round(svc.zoom * 100)}%</strong>)</span>
           <input type="range" class="svc-zoom-range" min="50" max="200" step="10" value="${Math.round(svc.zoom * 100)}" />
         </div>
+        ${tgVariantRowHtml}
       </div>
       <div class="svc-card-actions">
         <button type="button" class="btn-secondary btn-sm svc-sleep-btn" ${!svc.enabled ? 'disabled' : ''}>${rt.status === 'sleeping' ? 'Trezește' : 'Sleep'}</button>
@@ -504,6 +517,22 @@ function renderServicesTab() {
       zoomVal.textContent = `${zoomRange.value}%`;
     });
     zoomRange.addEventListener('change', () => void pushServiceSettings());
+
+    const tgSelect = card.querySelector('.svc-tg-variant') as HTMLSelectElement | null;
+    if (tgSelect) {
+      tgSelect.addEventListener('change', async () => {
+        const nextVariant = tgSelect.value;
+        try {
+          await invoke<string>('set_telegram_variant', { variant: nextVariant });
+          showToast(
+            `Telegram a fost comutat pe Web ${nextVariant.toUpperCase()} (dacă cere login, scanează codul QR o singură dată).`,
+          );
+        } catch (err) {
+          tgSelect.value = tgVariant;
+          showToast(`Eroare: ${String(err)}`);
+        }
+      });
+    }
 
     card.querySelector('.svc-sleep-btn')!.addEventListener('click', () => {
       if (rt.status === 'sleeping') {
