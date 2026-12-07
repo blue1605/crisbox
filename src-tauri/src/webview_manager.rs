@@ -22,7 +22,8 @@ use crate::config::{self, ServiceConfig};
 use crate::inject::{effective_cleanup_css, effective_custom_css};
 use crate::services::{
     find_service_def, is_allowed_internal_url_for_service, is_internal_popup_url_for_service,
-    is_safe_external_url, parse_unread_for_service, unwrap_external_url, ServiceCategory,
+    is_safe_external_url, parse_unread_for_service, should_navigate_in_place_for_popup,
+    unwrap_external_url, ServiceCategory,
 };
 use crate::state::{now_epoch_secs, AppState, ServiceStatus};
 use crate::{inject, notifications, tray};
@@ -845,7 +846,14 @@ pub fn ensure_service_webview(app: &AppHandle, service_id: &str) -> Result<Webvi
             }
         })
         .on_new_window(move |url, _features| {
-            if is_internal_popup_url_for_service(&svc_id_for_popup, &svc_url_for_popup, &url) {
+            if should_navigate_in_place_for_popup(&svc_id_for_popup, &url) {
+                if let Some(wv) = app_for_popup.get_webview(&service_webview_label(&svc_id_for_popup))
+                {
+                    let _ = wv.navigate(url);
+                }
+                tauri::webview::NewWindowResponse::Deny
+            } else if is_internal_popup_url_for_service(&svc_id_for_popup, &svc_url_for_popup, &url)
+            {
                 tauri::webview::NewWindowResponse::Allow
             } else {
                 let external = unwrap_external_url(&url);

@@ -220,6 +220,8 @@ pub const DEFAULT_SERVICES: &[ServiceDefinition] = &[
             "login.microsoftonline.com",
             "login.microsoft.com",
             "login.windows.net",
+            "oauth.live.com",
+            "signup.live.com",
             "account.live.com",
             "account.microsoft.com",
             "msauth.net",
@@ -276,6 +278,20 @@ fn is_facebook_messenger_internal_path(path: &str) -> bool {
         || lower.contains("/dialog/")
 }
 
+fn is_microsoft_outlook_landing_or_auth(host_l: &str, path: &str) -> bool {
+    let path_l = path.to_ascii_lowercase();
+    if host_l == "www.microsoft.com" || host_l == "microsoft.com" {
+        return path_l.contains("/outlook")
+            || path_l.contains("/signin")
+            || path_l.contains("/login")
+            || path_l.contains("/auth");
+    }
+    if host_l == "go.microsoft.com" {
+        return path_l.starts_with("/fwlink");
+    }
+    false
+}
+
 /// Checks whether a navigation inside a service webview should stay internal.
 pub fn is_allowed_internal_url(service_id: &str, url: &Url) -> bool {
     let scheme = url.scheme();
@@ -311,6 +327,10 @@ pub fn is_allowed_internal_url(service_id: &str, url: &Url) -> bool {
     if (service_id == "messages" || service_id == "gmail")
         && is_google_auth_host_and_path(&host_l, url.path())
     {
+        return true;
+    }
+
+    if service_id == "outlook" && is_microsoft_outlook_landing_or_auth(&host_l, url.path()) {
         return true;
     }
 
@@ -361,6 +381,14 @@ pub fn is_internal_popup_url(service_id: &str, url: &Url) -> bool {
         || host_matches(&host_l, "msftauth.net")
         || host_l == "account.live.com"
         || host_l == "account.microsoft.com"
+        || (service_id == "outlook"
+            && (host_l == "outlook.live.com"
+                || host_l == "outlook.office.com"
+                || host_l == "outlook.office365.com"
+                || host_l == "outlook.cloud.microsoft"
+                || host_l == "oauth.live.com"
+                || host_l == "signup.live.com"
+                || is_microsoft_outlook_landing_or_auth(&host_l, path)))
         || host_l == "login.yahoo.com"
         || host_l == "account.yahoo.com"
         || host_l == "member.yahoo.com"
@@ -374,6 +402,25 @@ pub fn is_internal_popup_url(service_id: &str, url: &Url) -> bool {
         || host_l == "attachment.mail.yahoo.com"
         || host_l == "dl-mail.ymail.com"
         || is_google_auth_host_and_path(&host_l, path)
+}
+
+/// Returns true when a `target="_blank"` / `window.open` request for Outlook should navigate
+/// the existing service webview in-place (e.g. "Sign in" button on microsoft.com/outlook)
+/// instead of spawning a detached popup or opening externally.
+pub fn should_navigate_in_place_for_popup(service_id: &str, url: &Url) -> bool {
+    if service_id != "outlook" {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let host_l = host.to_ascii_lowercase();
+    let path_l = url.path().to_ascii_lowercase();
+    host_l == "outlook.live.com"
+        || host_l == "outlook.office.com"
+        || host_l == "outlook.office365.com"
+        || host_l == "outlook.cloud.microsoft"
+        || (host_l == "go.microsoft.com" && path_l.starts_with("/fwlink"))
 }
 
 const COMMON_AUTH_HOSTS: &[&str] = &[
@@ -753,6 +800,32 @@ mod tests {
         let ms_login = Url::parse("https://login.microsoftonline.com/common/oauth2/v2.0/authorize").unwrap();
         assert!(is_allowed_internal_url("outlook", &ms_login));
         assert!(is_internal_popup_url("outlook", &ms_login));
+
+        let ms_outlook_en = Url::parse(
+            "https://www.microsoft.com/en-us/microsoft-365/outlook/email-and-calendar-software-microsoft-outlook",
+        )
+        .unwrap();
+        assert!(is_allowed_internal_url("outlook", &ms_outlook_en));
+        assert!(is_internal_popup_url("outlook", &ms_outlook_en));
+
+        let ms_outlook_ro =
+            Url::parse("https://www.microsoft.com/ro-ro/microsoft-365/outlook/log-in").unwrap();
+        assert!(is_allowed_internal_url("outlook", &ms_outlook_ro));
+        assert!(is_internal_popup_url("outlook", &ms_outlook_ro));
+
+        let ms_fwlink = Url::parse("https://go.microsoft.com/fwlink/p/?LinkID=2125442").unwrap();
+        assert!(is_allowed_internal_url("outlook", &ms_fwlink));
+        assert!(should_navigate_in_place_for_popup("outlook", &ms_fwlink));
+
+        let ms_store = Url::parse("https://www.microsoft.com/en-us/store/b/home").unwrap();
+        assert!(!is_allowed_internal_url("outlook", &ms_store));
+
+        let safelink = Url::parse(
+            "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com",
+        )
+        .unwrap();
+        assert!(!is_allowed_internal_url("outlook", &safelink));
+        assert_eq!(unwrap_external_url(&safelink), "https://example.com");
 
         let fb_shim = Url::parse("https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com").unwrap();
         assert!(!is_allowed_internal_url("messenger", &fb_shim));

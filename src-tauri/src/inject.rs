@@ -99,6 +99,8 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
         host === "login.microsoftonline.com" ||
         host === "login.microsoft.com" ||
         host === "login.windows.net" ||
+        host === "oauth.live.com" ||
+        host === "signup.live.com" ||
         host === "account.live.com" ||
         host === "account.microsoft.com" ||
         host === "msauth.net" ||
@@ -177,6 +179,27 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
 
       if (SERVICE_ID === "telegram") {{
         return host !== "web.telegram.org";
+      }}
+
+      if (SERVICE_ID === "outlook") {{
+        if (
+          host === "outlook.live.com" ||
+          host === "outlook.office.com" ||
+          host === "outlook.office365.com" ||
+          host === "outlook.cloud.microsoft" ||
+          host === "res.cdn.office.net" ||
+          host === "attachments.office.net" ||
+          host === "substrate.office.com" ||
+          (host === "go.microsoft.com" && path.startsWith("/fwlink")) ||
+          ((host === "www.microsoft.com" || host === "microsoft.com") &&
+            (path.includes("/outlook") ||
+              path.includes("/signin") ||
+              path.includes("/login") ||
+              path.includes("/auth")))
+        ) {{
+          return false;
+        }}
+        return true;
       }}
 
       const curBase = baseDomain(location.hostname);
