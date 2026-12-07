@@ -847,10 +847,23 @@ pub fn ensure_service_webview(app: &AppHandle, service_id: &str) -> Result<Webvi
         })
         .on_new_window(move |url, _features| {
             if should_navigate_in_place_for_popup(&svc_id_for_popup, &url) {
-                if let Some(wv) = app_for_popup.get_webview(&service_webview_label(&svc_id_for_popup))
-                {
-                    let _ = wv.navigate(url);
-                }
+                append_diagnostic_log(
+                    &app_for_popup,
+                    &format!(
+                        "NewWindowInPlace service={} host={}",
+                        svc_id_for_popup,
+                        url.host_str().unwrap_or("")
+                    ),
+                );
+                let app_nav = app_for_popup.clone();
+                let label_nav = service_webview_label(&svc_id_for_popup);
+                let target_url = url.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                    if let Some(wv) = app_nav.get_webview(&label_nav) {
+                        let _ = wv.navigate(target_url);
+                    }
+                });
                 tauri::webview::NewWindowResponse::Deny
             } else if is_internal_popup_url_for_service(&svc_id_for_popup, &svc_url_for_popup, &url)
             {

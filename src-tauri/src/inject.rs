@@ -187,6 +187,7 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
           host === "outlook.office.com" ||
           host === "outlook.office365.com" ||
           host === "outlook.cloud.microsoft" ||
+          host === "m365.cloud.microsoft" ||
           host === "res.cdn.office.net" ||
           host === "attachments.office.net" ||
           host === "substrate.office.com" ||
@@ -209,6 +210,7 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
 
     window.open = function(url, target, features) {{
       const trimmed = url === undefined || url === null ? "" : String(url).trim();
+      const curHost = String(location.hostname || "").toLowerCase();
       if (trimmed !== "" && trimmed.toLowerCase() !== "about:blank") {{
         if (shouldOpenExternally(trimmed)) {{
           try {{
@@ -217,6 +219,15 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
           }} catch (_) {{}}
           return null;
         }}
+        if (
+          SERVICE_ID === "outlook" &&
+          (curHost === "www.microsoft.com" || curHost === "microsoft.com")
+        ) {{
+          try {{
+            window.location.assign(new URL(trimmed, location.href).href);
+          }} catch (_) {{}}
+          return window;
+        }}
         return OriginalOpen.apply(window, arguments);
       }}
       let pendingHref = "";
@@ -224,7 +235,13 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
         const s = nextUrl === undefined || nextUrl === null ? "" : String(nextUrl).trim();
         if (isExternalScheme(s)) {{
           pendingHref = s;
-          post({{ type: "open_external", url: s }});
+          if (shouldOpenExternally(s)) {{
+            post({{ type: "open_external", url: s }});
+          }} else {{
+            try {{
+              window.location.assign(s);
+            }} catch (_) {{}}
+          }}
         }}
       }};
       const fakeLoc = {{
@@ -258,7 +275,20 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
         const a = rawTarget && rawTarget.closest ? rawTarget.closest("a[href]") : null;
         if (!a || a.hasAttribute("download")) return;
         const href = a.href;
-        if (!href || !shouldOpenExternally(href)) return;
+        if (!href) return;
+        const curHost = String(location.hostname || "").toLowerCase();
+        if (!shouldOpenExternally(href)) {{
+          if (
+            SERVICE_ID === "outlook" &&
+            (curHost === "www.microsoft.com" || curHost === "microsoft.com") &&
+            a.getAttribute("target")
+          ) {{
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            window.location.assign(href);
+          }}
+          return;
+        }}
         e.preventDefault();
         e.stopImmediatePropagation();
         post({{ type: "open_external", url: href }});

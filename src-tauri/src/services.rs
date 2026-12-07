@@ -216,6 +216,7 @@ pub const DEFAULT_SERVICES: &[ServiceDefinition] = &[
             "outlook.office.com",
             "outlook.office365.com",
             "outlook.cloud.microsoft",
+            "m365.cloud.microsoft",
             "login.live.com",
             "login.microsoftonline.com",
             "login.microsoft.com",
@@ -386,6 +387,7 @@ pub fn is_internal_popup_url(service_id: &str, url: &Url) -> bool {
                 || host_l == "outlook.office.com"
                 || host_l == "outlook.office365.com"
                 || host_l == "outlook.cloud.microsoft"
+                || host_l == "m365.cloud.microsoft"
                 || host_l == "oauth.live.com"
                 || host_l == "signup.live.com"
                 || is_microsoft_outlook_landing_or_auth(&host_l, path)))
@@ -420,6 +422,10 @@ pub fn should_navigate_in_place_for_popup(service_id: &str, url: &Url) -> bool {
         || host_l == "outlook.office.com"
         || host_l == "outlook.office365.com"
         || host_l == "outlook.cloud.microsoft"
+        || host_l == "m365.cloud.microsoft"
+        || host_l == "login.live.com"
+        || host_l == "login.microsoftonline.com"
+        || host_l == "login.microsoft.com"
         || (host_l == "go.microsoft.com" && path_l.starts_with("/fwlink"))
 }
 
@@ -816,6 +822,13 @@ mod tests {
         let ms_fwlink = Url::parse("https://go.microsoft.com/fwlink/p/?LinkID=2125442").unwrap();
         assert!(is_allowed_internal_url("outlook", &ms_fwlink));
         assert!(should_navigate_in_place_for_popup("outlook", &ms_fwlink));
+
+        let ms_login_live = Url::parse("https://login.live.com/login.srf").unwrap();
+        assert!(should_navigate_in_place_for_popup("outlook", &ms_login_live));
+
+        let ms_m365 = Url::parse("https://m365.cloud.microsoft/").unwrap();
+        assert!(is_allowed_internal_url("outlook", &ms_m365));
+        assert!(should_navigate_in_place_for_popup("outlook", &ms_m365));
 
         let ms_store = Url::parse("https://www.microsoft.com/en-us/store/b/home").unwrap();
         assert!(!is_allowed_internal_url("outlook", &ms_store));
