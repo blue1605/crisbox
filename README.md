@@ -145,6 +145,15 @@ cargo audit --file src-tauri/Cargo.lock
 
 ---
 
+## Support
+
+CrisBox is free and open-source with zero paywalls. If it saves you RAM and time every day, you can support ongoing development via:
+
+- **Buy Me a Coffee:** https://buymeacoffee.com/blue1605
+- **GitHub Sponsors:** https://github.com/sponsors/blue1605
+
+---
+
 ## License
 
 Licensed under the [MIT License](LICENSE).
