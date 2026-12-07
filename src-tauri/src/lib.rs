@@ -266,9 +266,8 @@ async fn open_service_external(app: AppHandle, service_id: String) -> Result<(),
     if !services::is_safe_external_url(&url) {
         return Err("URL nesigur blocat la deschiderea în browser.".to_string());
     }
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| format!("Nu pot deschide link-ul în browser: {e}"))
+    webview_manager::open_external_url(&app, url);
+    Ok(())
 }
 
 #[tauri::command]
@@ -878,9 +877,7 @@ fn handle_menu_event(app: &AppHandle, event_id: &str) {
                             guard.config.service(&service_id).map(|s| s.url.clone())
                         };
                         if let Some(u) = url {
-                            if services::is_safe_external_url(&u) {
-                                let _ = app_bg.opener().open_url(u, None::<&str>);
-                            }
+                            webview_manager::open_external_url(&app_bg, u);
                         }
                     }
                     _ => {}

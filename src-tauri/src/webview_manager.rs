@@ -64,6 +64,62 @@ fn append_diagnostic_log(app: &AppHandle, line: &str) {
     }
 }
 
+#[cfg(windows)]
+fn shell_execute_open(url: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: isize,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    let op: Vec<u16> = OsStr::new("open").encode_wide().chain(Some(0)).collect();
+    let target: Vec<u16> = OsStr::new(url).encode_wide().chain(Some(0)).collect();
+    let res = unsafe {
+        ShellExecuteW(
+            0,
+            op.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1, // SW_SHOWNORMAL
+        )
+    };
+    if res > 32 {
+        Ok(())
+    } else {
+        Err(format!("ShellExecuteW code={res}"))
+    }
+}
+
+pub fn open_external_url(app: &AppHandle, url: String) {
+    if !is_safe_external_url(&url) {
+        return;
+    }
+    let app_bg = app.clone();
+    std::thread::spawn(move || {
+        #[cfg(windows)]
+        {
+            if let Err(err) = shell_execute_open(&url) {
+                append_diagnostic_log(&app_bg, &format!("ExternalOpen fallback: {err}"));
+                let _ = app_bg.opener().open_url(&url, None::<&str>);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = app_bg.opener().open_url(&url, None::<&str>);
+        }
+    });
+}
+
 pub fn service_webview_label(service_id: &str) -> String {
     format!("svc-{service_id}")
 }
@@ -100,6 +156,9 @@ enum BridgeEvent {
     Shortcut {
         action: String,
         index: Option<usize>,
+    },
+    OpenExternal {
+        url: String,
     },
 }
 
@@ -224,6 +283,25 @@ fn handle_bridge_message(app: &AppHandle, source_service_id: &str, raw: &str) {
             tauri::async_runtime::spawn(async move {
                 handle_shortcut(&app_clone, &action, index);
             });
+        }
+        BridgeEvent::OpenExternal { url } => {
+            let Ok(parsed) = Url::parse(&url) else {
+                return;
+            };
+            let home_url = {
+                let state = app.state::<AppState>();
+                let guard = state.inner.lock().expect("AppState mutex poisoned");
+                guard
+                    .config
+                    .service(source_service_id)
+                    .map(|s| s.url.clone())
+                    .unwrap_or_default()
+            };
+            if is_internal_popup_url_for_service(source_service_id, &home_url, &parsed) {
+                return;
+            }
+            let external = unwrap_external_url(&parsed);
+            open_external_url(app, external);
         }
     }
 }
@@ -709,9 +787,7 @@ pub fn ensure_service_webview(app: &AppHandle, service_id: &str) -> Result<Webvi
                 true
             } else {
                 let external = unwrap_external_url(url);
-                if is_safe_external_url(&external) {
-                    let _ = app_for_nav.opener().open_url(external, None::<&str>);
-                }
+                open_external_url(&app_for_nav, external);
                 false
             }
         })
@@ -720,9 +796,7 @@ pub fn ensure_service_webview(app: &AppHandle, service_id: &str) -> Result<Webvi
                 tauri::webview::NewWindowResponse::Allow
             } else {
                 let external = unwrap_external_url(&url);
-                if is_safe_external_url(&external) {
-                    let _ = app_for_popup.opener().open_url(external, None::<&str>);
-                }
+                open_external_url(&app_for_popup, external);
                 tauri::webview::NewWindowResponse::Deny
             }
         });

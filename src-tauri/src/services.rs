@@ -140,7 +140,7 @@ pub const DEFAULT_SERVICES: &[ServiceDefinition] = &[
         category: ServiceCategory::Chat,
         default_auto_load: true,
         has_cleanup_preset: false,
-        allowed_hosts: &["web.telegram.org", "telegram.org"],
+        allowed_hosts: &["web.telegram.org"],
         default_user_agent: None,
     },
     ServiceDefinition {
@@ -150,7 +150,7 @@ pub const DEFAULT_SERVICES: &[ServiceDefinition] = &[
         category: ServiceCategory::Chat,
         default_auto_load: true,
         has_cleanup_preset: false,
-        allowed_hosts: &["web.whatsapp.com", "whatsapp.com", "whatsapp.net"],
+        allowed_hosts: &["web.whatsapp.com", "whatsapp.net"],
         default_user_agent: None,
     },
     ServiceDefinition {
@@ -256,6 +256,26 @@ fn is_google_auth_host_and_path(host_l: &str, path: &str) -> bool {
             || path.starts_with("/a/"))
 }
 
+fn is_facebook_messenger_internal_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.starts_with("/messages")
+        || lower.starts_with("/groupcall")
+        || lower.starts_with("/login")
+        || lower.starts_with("/checkpoint")
+        || lower.starts_with("/two_step_verification")
+        || lower.starts_with("/cookie")
+        || lower.starts_with("/privacy")
+        || lower.starts_with("/dialog")
+        || lower.starts_with("/recover")
+        || lower.starts_with("/r.php")
+        || lower.starts_with("/device")
+        || lower.starts_with("/oidc")
+        || lower.starts_with("/ajax")
+        || lower.starts_with("/intern")
+        || lower.starts_with("/zero")
+        || lower.contains("/dialog/")
+}
+
 /// Checks whether a navigation inside a service webview should stay internal.
 pub fn is_allowed_internal_url(service_id: &str, url: &Url) -> bool {
     let scheme = url.scheme();
@@ -272,12 +292,20 @@ pub fn is_allowed_internal_url(service_id: &str, url: &Url) -> bool {
     let host_l = host.to_ascii_lowercase();
 
     // Facebook external link shim must always open in the system default browser.
-    if service_id == "messenger"
-        && (host_l == "l.facebook.com"
+    if service_id == "messenger" {
+        if host_l == "l.facebook.com"
             || host_l == "lm.facebook.com"
-            || host_l == "l.messenger.com")
-    {
-        return false;
+            || host_l == "l.messenger.com"
+        {
+            return false;
+        }
+        if host_l == "facebook.com"
+            || host_l == "www.facebook.com"
+            || host_l == "m.facebook.com"
+            || host_l == "web.facebook.com"
+        {
+            return is_facebook_messenger_internal_path(url.path());
+        }
     }
 
     if (service_id == "messages" || service_id == "gmail")
@@ -324,7 +352,7 @@ pub fn is_internal_popup_url(service_id: &str, url: &Url) -> bool {
         || host_l == "myaccount.google.com"
         || host_l.starts_with("consent.google.")
         || host_l == "consent.youtube.com"
-        || host_l == "play.google.com"
+        || (host_l == "play.google.com" && !path.starts_with("/store"))
         || host_l == "login.live.com"
         || host_l == "login.microsoftonline.com"
         || host_l == "login.microsoft.com"
@@ -341,7 +369,7 @@ pub fn is_internal_popup_url(service_id: &str, url: &Url) -> bool {
         || host_l == "oidc.idp.login.yahoo.com"
         || host_l == "api.login.yahoo.com"
         || host_matches(&host_l, "challenges.cloudflare.com")
-        || host_matches(&host_l, "googleusercontent.com")
+        || host_l == "mail-attachment.googleusercontent.com"
         || host_l == "attachments.office.net"
         || host_l == "attachment.mail.yahoo.com"
         || host_l == "dl-mail.ymail.com"
@@ -454,7 +482,9 @@ pub fn unwrap_external_url(url: &Url) -> String {
             && url.path() == "/url"
         {
             for (k, v) in url.query_pairs() {
-                if k == "q" && (v.starts_with("http://") || v.starts_with("https://")) {
+                if (k == "q" || k == "url")
+                    && (v.starts_with("http://") || v.starts_with("https://"))
+                {
                     return v.into_owned();
                 }
             }
@@ -726,6 +756,33 @@ mod tests {
 
         let fb_shim = Url::parse("https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com").unwrap();
         assert!(!is_allowed_internal_url("messenger", &fb_shim));
+
+        let fb_reel = Url::parse("https://www.facebook.com/reel/123456").unwrap();
+        assert!(!is_allowed_internal_url("messenger", &fb_reel));
+
+        let fb_share = Url::parse("https://www.facebook.com/share/p/abc123/").unwrap();
+        assert!(!is_allowed_internal_url("messenger", &fb_share));
+
+        let fb_group = Url::parse("https://www.facebook.com/groups/rustlang/").unwrap();
+        assert!(!is_allowed_internal_url("messenger", &fb_group));
+
+        let fb_login = Url::parse("https://www.facebook.com/login/device-based/regular/login/").unwrap();
+        assert!(is_allowed_internal_url("messenger", &fb_login));
+
+        let wa_channel = Url::parse("https://whatsapp.com/channel/abc").unwrap();
+        assert!(!is_allowed_internal_url("whatsapp", &wa_channel));
+
+        let tg_blog = Url::parse("https://telegram.org/blog").unwrap();
+        assert!(!is_allowed_internal_url("telegram", &tg_blog));
+
+        let tg_a = Url::parse("https://web.telegram.org/a/").unwrap();
+        assert!(is_allowed_internal_url("telegram", &tg_a));
+
+        let play_store = Url::parse("https://play.google.com/store/apps/details?id=com.example").unwrap();
+        assert!(!is_internal_popup_url("messages", &play_store));
+
+        let g_url_param = Url::parse("https://www.google.com/url?url=https%3A%2F%2Fexample.com%2Fdocs").unwrap();
+        assert_eq!(unwrap_external_url(&g_url_param), "https://example.com/docs");
 
         let ext = Url::parse("https://www.youtube.com/watch?v=123").unwrap();
         assert!(!is_allowed_internal_url("messenger", &ext));

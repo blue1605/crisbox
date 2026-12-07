@@ -46,6 +46,49 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
     }} catch (_) {{}}
   }};
 
+  // 0. Capture the blank-window external redirect pattern: const w = window.open("", "_blank"); w.location = url;
+  try {{
+    const OriginalOpen = window.open;
+    const isExternalTarget = (u) =>
+      typeof u === "string" &&
+      (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("mailto:") || u.startsWith("tel:"));
+    window.open = function(url, target, features) {{
+      const trimmed = url === undefined || url === null ? "" : String(url).trim();
+      if (trimmed !== "" && trimmed.toLowerCase() !== "about:blank") {{
+        return OriginalOpen.apply(window, arguments);
+      }}
+      let pendingHref = "";
+      const forwardExternal = (nextUrl) => {{
+        const s = nextUrl === undefined || nextUrl === null ? "" : String(nextUrl).trim();
+        if (isExternalTarget(s)) {{
+          pendingHref = s;
+          post({{ type: "open_external", url: s }});
+        }}
+      }};
+      const fakeLoc = {{
+        assign: forwardExternal,
+        replace: forwardExternal,
+        reload: () => {{}},
+        toString: () => pendingHref
+      }};
+      Object.defineProperty(fakeLoc, "href", {{
+        get: () => pendingHref,
+        set: forwardExternal
+      }});
+      const fakeWin = {{
+        closed: false,
+        opener: window,
+        close: () => {{ fakeWin.closed = true; }},
+        focus: () => {{}}
+      }};
+      Object.defineProperty(fakeWin, "location", {{
+        get: () => fakeLoc,
+        set: forwardExternal
+      }});
+      return fakeWin;
+    }};
+  }} catch (_) {{}}
+
   // 1. Intercept Web Notifications so Windows Toasts can trigger click-to-focus in CrisBox.
   try {{
     const OriginalNotification = window.Notification;
