@@ -491,10 +491,10 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
     if (SERVICE_ID !== "messenger") return;
     const isMessagesRoute = location.pathname === "/messages" || location.pathname.startsWith("/messages/");
     if (document.documentElement) {{
-      document.documentElement.classList.toggle("rustbox-messenger-clean", isMessagesRoute);
+      document.documentElement.classList.toggle("crisbox-messenger-clean", isMessagesRoute);
     }}
     if (document.body) {{
-      document.body.classList.toggle("rustbox-messenger-clean", isMessagesRoute);
+      document.body.classList.toggle("crisbox-messenger-clean", isMessagesRoute);
     }}
   }};
 
@@ -515,8 +515,8 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
 
   const applyStyles = () => {{
     syncMessengerClass();
-    ensureStyleTag("rustbox-cleanup-css", cleanupCss);
-    ensureStyleTag("rustbox-custom-css", customCss);
+    ensureStyleTag("crisbox-cleanup-css", cleanupCss);
+    ensureStyleTag("crisbox-custom-css", customCss);
   }};
 
   window.__CRISBOX_SET_CSS__ = (nextCleanup, nextCustom) => {{

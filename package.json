@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:kit": "node scripts/build-clean-kit.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

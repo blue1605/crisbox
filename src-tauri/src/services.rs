@@ -3,15 +3,15 @@ use url::Url;
 
 pub const DEFAULT_MESSENGER_CLEANUP_CSS: &str = r#"
 /* CrisBox preset: ascunde header-ul global Facebook doar pe rutele /messages */
-html.rustbox-messenger-clean,
-html.rustbox-messenger-clean :root,
-body.rustbox-messenger-clean {
+html.crisbox-messenger-clean,
+html.crisbox-messenger-clean :root,
+body.crisbox-messenger-clean {
   --header-height: 0px !important;
   --global-panel-width: 0px !important;
 }
 
-html.rustbox-messenger-clean [role="banner"],
-body.rustbox-messenger-clean [role="banner"] {
+html.crisbox-messenger-clean [role="banner"],
+body.crisbox-messenger-clean [role="banner"] {
   display: none !important;
   visibility: hidden !important;
   height: 0 !important;
@@ -21,8 +21,8 @@ body.rustbox-messenger-clean [role="banner"] {
   pointer-events: none !important;
 }
 
-html.rustbox-messenger-clean [role="main"],
-body.rustbox-messenger-clean [role="main"] {
+html.crisbox-messenger-clean [role="main"],
+body.crisbox-messenger-clean [role="main"] {
   top: 0 !important;
   margin-top: 0 !important;
   padding-top: 0 !important;
@@ -637,7 +637,7 @@ mod tests {
             (7, false)
         );
         assert_eq!(
-            parse_unread_for_service("gmail", "Mesaje primite (14) - cristi@gmail.com - Gmail"),
+            parse_unread_for_service("gmail", "Mesaje primite (14) - user@gmail.com - Gmail"),
             (14, false)
         );
         assert_eq!(
@@ -645,7 +645,7 @@ mod tests {
             (1024, false)
         );
         assert_eq!(
-            parse_unread_for_service("gmail", "Factura (2026) - cristi@gmail.com - Gmail"),
+            parse_unread_for_service("gmail", "Factura (2026) - user@gmail.com - Gmail"),
             (0, false)
         );
     }
