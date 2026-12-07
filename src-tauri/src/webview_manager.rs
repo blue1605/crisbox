@@ -2,6 +2,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::webview::Color;
@@ -14,6 +15,7 @@ use url::Url;
 
 const DARK_BG_COLOR: Color = Color(13, 15, 24, 255);
 static SYSTEM_DEFAULT_DOWNLOAD_DIR: OnceLock<String> = OnceLock::new();
+static LAST_EXTERNAL_OPEN: OnceLock<Mutex<(String, Instant)>> = OnceLock::new();
 
 use crate::backup::ExportedCookie;
 use crate::config::{self, ServiceConfig};
@@ -65,9 +67,15 @@ fn append_diagnostic_log(app: &AppHandle, line: &str) {
 }
 
 #[cfg(windows)]
-fn shell_execute_open(url: &str) -> Result<(), String> {
-    use std::ffi::OsStr;
+fn shell_execute_open(url: &str) -> Result<isize, String> {
+    use std::ffi::{c_void, OsStr};
     use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(pv_reserved: *mut c_void, dw_coinit: u32) -> i32;
+        fn CoUninitialize();
+    }
 
     #[link(name = "shell32")]
     extern "system" {
@@ -81,6 +89,8 @@ fn shell_execute_open(url: &str) -> Result<(), String> {
         ) -> isize;
     }
 
+    // COINIT_APARTMENTTHREADED (0x2) | COINIT_DISABLE_OLE1DDE (0x4)
+    let hr = unsafe { CoInitializeEx(std::ptr::null_mut(), 0x2 | 0x4) };
     let op: Vec<u16> = OsStr::new("open").encode_wide().chain(Some(0)).collect();
     let target: Vec<u16> = OsStr::new(url).encode_wide().chain(Some(0)).collect();
     let res = unsafe {
@@ -93,31 +103,74 @@ fn shell_execute_open(url: &str) -> Result<(), String> {
             1, // SW_SHOWNORMAL
         )
     };
+    if hr == 0 || hr == 1 {
+        unsafe { CoUninitialize() };
+    }
+
     if res > 32 {
-        Ok(())
+        Ok(res)
     } else {
         Err(format!("ShellExecuteW code={res}"))
     }
 }
 
-pub fn open_external_url(app: &AppHandle, url: String) {
-    if !is_safe_external_url(&url) {
+fn should_dedup_external_open(url: &str) -> bool {
+    let lock = LAST_EXTERNAL_OPEN.get_or_init(|| {
+        Mutex::new((
+            String::new(),
+            Instant::now()
+                .checked_sub(Duration::from_secs(10))
+                .unwrap_or_else(Instant::now),
+        ))
+    });
+    let Ok(mut guard) = lock.lock() else {
+        return false;
+    };
+    let now = Instant::now();
+    if guard.0 == url && now.duration_since(guard.1) < Duration::from_millis(800) {
+        return true;
+    }
+    guard.0 = url.to_string();
+    guard.1 = now;
+    false
+}
+
+pub fn open_external_url_via(app: &AppHandle, url: String, via: &'static str) {
+    if !is_safe_external_url(&url) || should_dedup_external_open(&url) {
         return;
     }
+    let host = Url::parse(&url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string());
     let app_bg = app.clone();
     std::thread::spawn(move || {
         #[cfg(windows)]
         {
-            if let Err(err) = shell_execute_open(&url) {
-                append_diagnostic_log(&app_bg, &format!("ExternalOpen fallback: {err}"));
-                let _ = app_bg.opener().open_url(&url, None::<&str>);
+            match shell_execute_open(&url) {
+                Ok(code) => {
+                    append_diagnostic_log(&app_bg, &format!("OpenExternal via={via} host={host} ok={code}"));
+                }
+                Err(err) => {
+                    append_diagnostic_log(
+                        &app_bg,
+                        &format!("OpenExternal via={via} host={host} fallback err={err}"),
+                    );
+                    let _ = app_bg.opener().open_url(&url, None::<&str>);
+                }
             }
         }
         #[cfg(not(windows))]
         {
+            let _ = via;
+            let _ = host;
             let _ = app_bg.opener().open_url(&url, None::<&str>);
         }
     });
+}
+
+pub fn open_external_url(app: &AppHandle, url: String) {
+    open_external_url_via(app, url, "api");
 }
 
 pub fn service_webview_label(service_id: &str) -> String {
@@ -301,7 +354,7 @@ fn handle_bridge_message(app: &AppHandle, source_service_id: &str, raw: &str) {
                 return;
             }
             let external = unwrap_external_url(&parsed);
-            open_external_url(app, external);
+            open_external_url_via(app, external, "ipc");
         }
     }
 }
@@ -787,7 +840,7 @@ pub fn ensure_service_webview(app: &AppHandle, service_id: &str) -> Result<Webvi
                 true
             } else {
                 let external = unwrap_external_url(url);
-                open_external_url(&app_for_nav, external);
+                open_external_url_via(&app_for_nav, external, "nav");
                 false
             }
         })
@@ -796,7 +849,7 @@ pub fn ensure_service_webview(app: &AppHandle, service_id: &str) -> Result<Webvi
                 tauri::webview::NewWindowResponse::Allow
             } else {
                 let external = unwrap_external_url(&url);
-                open_external_url(&app_for_popup, external);
+                open_external_url_via(&app_for_popup, external, "new_window");
                 tauri::webview::NewWindowResponse::Deny
             }
         });
@@ -1340,14 +1393,15 @@ pub async fn clear_service_cache(
     service_id: &str,
     full_reset: bool,
 ) -> Result<(), String> {
-    let home_url = {
+    let (home_url, was_active) = {
         let state = app.state::<AppState>();
         let guard = state.inner.lock().expect("AppState mutex poisoned");
-        guard
+        let url = guard
             .config
             .service(service_id)
             .map(|s| s.url.clone())
-            .ok_or_else(|| format!("Serviciu necunoscut: {service_id}"))?
+            .ok_or_else(|| format!("Serviciu necunoscut: {service_id}"))?;
+        (url, guard.config.active_service == service_id)
     };
 
     let wv = ensure_service_webview(app, service_id)?;
@@ -1392,12 +1446,26 @@ pub async fn clear_service_cache(
             })();"#,
         );
         tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-        if let Ok(parsed) = Url::parse(&home_url) {
-            if wv.navigate(parsed).is_err() {
-                if let Ok(url_json) = serde_json::to_string(&home_url) {
-                    let _ = wv.eval(format!("window.location.href = {url_json};"));
+        hibernate_service(app, service_id).await?;
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+
+        if let Ok(shared_dir) = shared_webview_data_dir(app) {
+            if let Ok(parsed_home) = Url::parse(&home_url) {
+                if let Some(host) = parsed_home.host_str() {
+                    let host_l = host.to_ascii_lowercase();
+                    let idb_root = shared_dir.join("EBWebView").join("Default").join("IndexedDB");
+                    for suffix in ["leveldb", "blob"] {
+                        let dir = idb_root.join(format!("https_{host_l}_0.indexeddb.{suffix}"));
+                        if dir.exists() {
+                            let _ = std::fs::remove_dir_all(&dir);
+                        }
+                    }
                 }
             }
+        }
+
+        if was_active {
+            let _ = switch_service(app, service_id);
         }
     } else {
         let _ = wv.eval(

@@ -46,21 +46,160 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
     }} catch (_) {{}}
   }};
 
-  // 0. Capture the blank-window external redirect pattern: const w = window.open("", "_blank"); w.location = url;
+  // 0. Capture external links reliably (click capture + window.open) while leaving OAuth/calls/downloads untouched.
   try {{
     const OriginalOpen = window.open;
-    const isExternalTarget = (u) =>
+    const isExternalScheme = (u) =>
       typeof u === "string" &&
       (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("mailto:") || u.startsWith("tel:"));
+
+    const baseDomain = (h) => {{
+      const clean = String(h || "").toLowerCase();
+      const parts = clean.split(".").filter(Boolean);
+      if (parts.length <= 2) return clean;
+      return parts.slice(-2).join(".");
+    }};
+
+    const shouldOpenExternally = (rawUrl) => {{
+      if (!rawUrl || typeof rawUrl !== "string") return false;
+      const trimmed = rawUrl.trim();
+      const lowerTrimmed = trimmed.toLowerCase();
+      if (lowerTrimmed.startsWith("mailto:") || lowerTrimmed.startsWith("tel:")) return true;
+      let u;
+      try {{
+        u = new URL(trimmed, location.href);
+      }} catch (_) {{
+        return false;
+      }}
+      if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+      const host = u.hostname.toLowerCase();
+      const path = u.pathname.toLowerCase();
+
+      // Redirect shims always open externally (Rust unwraps destination)
+      if (
+        host === "l.facebook.com" ||
+        host === "lm.facebook.com" ||
+        host === "l.messenger.com" ||
+        host === "safelinks.protection.outlook.com" ||
+        host.endsWith(".safelinks.protection.outlook.com") ||
+        ((host === "google.com" || host === "www.google.com" || host === "google.ro" || host === "www.google.ro") &&
+          path === "/url")
+      ) {{
+        return true;
+      }}
+
+      // Never hijack OAuth / 2FA / CAPTCHA / call popouts / mail attachments
+      if (
+        host.startsWith("accounts.google.") ||
+        host === "accounts.youtube.com" ||
+        host === "myaccount.google.com" ||
+        host.startsWith("consent.google.") ||
+        host === "consent.youtube.com" ||
+        host === "login.live.com" ||
+        host === "login.microsoftonline.com" ||
+        host === "login.microsoft.com" ||
+        host === "login.windows.net" ||
+        host === "account.live.com" ||
+        host === "account.microsoft.com" ||
+        host === "msauth.net" ||
+        host.endsWith(".msauth.net") ||
+        host === "msftauth.net" ||
+        host.endsWith(".msftauth.net") ||
+        host === "login.yahoo.com" ||
+        host === "account.yahoo.com" ||
+        host === "member.yahoo.com" ||
+        host === "guce.yahoo.com" ||
+        host === "consent.yahoo.com" ||
+        host === "oidc.idp.login.yahoo.com" ||
+        host === "api.login.yahoo.com" ||
+        host === "challenges.cloudflare.com" ||
+        host.endsWith(".challenges.cloudflare.com") ||
+        host === "hcaptcha.com" ||
+        host.endsWith(".hcaptcha.com") ||
+        host === "mail-attachment.googleusercontent.com" ||
+        host === "attachments.office.net" ||
+        host === "attachment.mail.yahoo.com" ||
+        host === "dl-mail.ymail.com" ||
+        path.startsWith("/groupcall") ||
+        path.startsWith("/popout")
+      ) {{
+        return false;
+      }}
+
+      if (
+        (host === "google.com" || host === "www.google.com" || host === "google.ro" || host === "www.google.ro") &&
+        (path.startsWith("/accounts") ||
+          path.startsWith("/servicelogin") ||
+          path.startsWith("/checkcookie") ||
+          path.startsWith("/signin") ||
+          path.startsWith("/setsid") ||
+          path.startsWith("/a/"))
+      ) {{
+        return false;
+      }}
+
+      if (host === "play.google.com") {{
+        return path.startsWith("/store");
+      }}
+
+      if (SERVICE_ID === "messenger") {{
+        if (
+          host === "facebook.com" ||
+          host === "www.facebook.com" ||
+          host === "m.facebook.com" ||
+          host === "web.facebook.com"
+        ) {{
+          const internalFb =
+            path.startsWith("/messages") ||
+            path.startsWith("/groupcall") ||
+            path.startsWith("/login") ||
+            path.startsWith("/checkpoint") ||
+            path.startsWith("/two_step_verification") ||
+            path.startsWith("/cookie") ||
+            path.startsWith("/privacy") ||
+            path.startsWith("/dialog") ||
+            path.startsWith("/recover") ||
+            path.startsWith("/r.php") ||
+            path.startsWith("/device") ||
+            path.startsWith("/oidc") ||
+            path.startsWith("/ajax") ||
+            path.startsWith("/intern") ||
+            path.startsWith("/zero") ||
+            path.includes("/dialog/");
+          return !internalFb;
+        }}
+        return host !== "messenger.com" && !host.endsWith(".messenger.com") && !host.endsWith(".fbcdn.net") && !host.endsWith(".meta.com");
+      }}
+
+      if (SERVICE_ID === "whatsapp") {{
+        return host !== "web.whatsapp.com" && !host.endsWith(".whatsapp.net");
+      }}
+
+      if (SERVICE_ID === "telegram") {{
+        return host !== "web.telegram.org";
+      }}
+
+      const curBase = baseDomain(location.hostname);
+      const targetBase = baseDomain(host);
+      return curBase !== "" && targetBase !== curBase;
+    }};
+
     window.open = function(url, target, features) {{
       const trimmed = url === undefined || url === null ? "" : String(url).trim();
       if (trimmed !== "" && trimmed.toLowerCase() !== "about:blank") {{
+        if (shouldOpenExternally(trimmed)) {{
+          try {{
+            const resolved = new URL(trimmed, location.href).href;
+            post({{ type: "open_external", url: resolved }});
+          }} catch (_) {{}}
+          return null;
+        }}
         return OriginalOpen.apply(window, arguments);
       }}
       let pendingHref = "";
       const forwardExternal = (nextUrl) => {{
         const s = nextUrl === undefined || nextUrl === null ? "" : String(nextUrl).trim();
-        if (isExternalTarget(s)) {{
+        if (isExternalScheme(s)) {{
           pendingHref = s;
           post({{ type: "open_external", url: s }});
         }}
@@ -87,6 +226,22 @@ pub fn build_init_script(service: &ServiceConfig) -> String {
       }});
       return fakeWin;
     }};
+
+    document.addEventListener(
+      "click",
+      (e) => {{
+        if (e.button !== 0 || e.metaKey || e.altKey) return;
+        const rawTarget = e.target;
+        const a = rawTarget && rawTarget.closest ? rawTarget.closest("a[href]") : null;
+        if (!a || a.hasAttribute("download")) return;
+        const href = a.href;
+        if (!href || !shouldOpenExternally(href)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        post({{ type: "open_external", url: href }});
+      }},
+      true
+    );
   }} catch (_) {{}}
 
   // 1. Intercept Web Notifications so Windows Toasts can trigger click-to-focus in CrisBox.
