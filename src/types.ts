@@ -1,5 +1,6 @@
 export type ServiceStatus = 'active' | 'loaded' | 'sleeping';
 export type ServiceCategory = 'chat' | 'mail';
+export type LanguageSetting = 'auto' | 'en' | 'ro';
 
 export interface WindowState {
   x: number;
@@ -34,6 +35,7 @@ export interface AppConfig {
   minimize_to_tray: boolean;
   start_minimized_to_tray: boolean;
   autostart_enabled: boolean;
+  language?: LanguageSetting;
   download_dir?: string | null;
   window_state?: WindowState | null;
   services: ServiceConfig[];

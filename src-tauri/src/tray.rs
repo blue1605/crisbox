@@ -3,6 +3,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
+use crate::i18n::{self, Lang};
 use crate::state::AppState;
 use crate::webview_manager;
 
@@ -221,20 +222,44 @@ pub fn render_taskbar_overlay_icon(unread_total: u32, has_dot: bool) -> Option<I
         .map(|rgba| Image::new_owned(rgba, ICON_SIZE, ICON_SIZE))
 }
 
-pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = MenuBuilder::new(app)
-        .item(&MenuItemBuilder::with_id("tray:show", "Deschide CrisBox").build(app)?)
+fn build_tray_menu(app: &AppHandle, lang: Lang) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    MenuBuilder::new(app)
+        .item(&MenuItemBuilder::with_id("tray:show", i18n::tray_open(lang)).build(app)?)
         .item(
-            &MenuItemBuilder::with_id("tray:sleep_inactive", "Hibernează serviciile inactive")
+            &MenuItemBuilder::with_id("tray:sleep_inactive", i18n::tray_sleep_inactive(lang))
                 .build(app)?,
         )
         .separator()
-        .item(&MenuItemBuilder::with_id("tray:quit", "Ieșire completă").build(app)?)
-        .build()?;
+        .item(&MenuItemBuilder::with_id("tray:quit", i18n::tray_quit(lang)).build(app)?)
+        .build()
+}
+
+pub fn refresh_tray_menu(app: &AppHandle) {
+    let lang_setting = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        guard.config.language.clone()
+    };
+    let lang = i18n::resolve_lang(&lang_setting);
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        if let Ok(menu) = build_tray_menu(app, lang) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
+pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let lang_setting = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        guard.config.language.clone()
+    };
+    let lang = i18n::resolve_lang(&lang_setting);
+    let menu = build_tray_menu(app, lang)?;
 
     TrayIconBuilder::with_id("main-tray")
         .icon(render_tray_icon(0, false))
-        .tooltip("CrisBox — Toate mesajele citite")
+        .tooltip(i18n::tray_tooltip_all_read(lang))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -300,16 +325,13 @@ pub fn update_tray_and_title(app: &AppHandle) {
             }
         }
 
+        let lang = i18n::resolve_lang(&snapshot.config.language);
         let tooltip = if snapshot.total_unread > 0 {
-            format!(
-                "CrisBox — {} mesaje necitite ({})",
-                snapshot.total_unread,
-                parts.join(", ")
-            )
+            i18n::tray_tooltip_unread(lang, snapshot.total_unread, &parts.join(", "))
         } else if !parts.is_empty() {
-            format!("CrisBox — Mesaje noi ({})", parts.join(", "))
+            i18n::tray_tooltip_new(lang, &parts.join(", "))
         } else {
-            "CrisBox — Toate mesajele citite".to_string()
+            i18n::tray_tooltip_all_read(lang).to_string()
         };
         let _ = tray.set_tooltip(Some(tooltip));
     }

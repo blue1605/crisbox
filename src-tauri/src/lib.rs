@@ -1,5 +1,6 @@
 mod backup;
 mod config;
+mod i18n;
 mod inject;
 mod notifications;
 mod services;
@@ -97,6 +98,7 @@ async fn save_general_settings(
     minimize_to_tray: bool,
     start_minimized_to_tray: bool,
     autostart_enabled: bool,
+    language: Option<String>,
 ) -> Result<(), String> {
     let autolaunch = app.autolaunch();
     if autostart_enabled {
@@ -116,9 +118,15 @@ async fn save_general_settings(
         guard.config.minimize_to_tray = minimize_to_tray;
         guard.config.start_minimized_to_tray = start_minimized_to_tray;
         guard.config.autostart_enabled = actual_autostart;
+        if let Some(lang) = language {
+            guard.config.language = lang;
+            guard.config.normalize();
+        }
         config::save_config(&app, &guard.config)?;
     }
 
+    tray::refresh_tray_menu(&app);
+    tray::update_tray_and_title(&app);
     webview_manager::emit_state(&app);
     Ok(())
 }
@@ -453,8 +461,13 @@ async fn get_download_dir(app: AppHandle) -> Result<(Option<String>, String), St
 
 #[tauri::command]
 async fn pick_download_dir(app: AppHandle) -> Result<Option<String>, String> {
+    let lang = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        i18n::resolve_lang(&guard.config.language)
+    };
     let picked = rfd::AsyncFileDialog::new()
-        .set_title("Alege folderul de descărcări CrisBox")
+        .set_title(i18n::dlg_pick_download_dir(lang))
         .pick_folder()
         .await;
     let Some(handle) = picked else {
@@ -500,8 +513,13 @@ async fn set_telegram_variant(app: AppHandle, variant: String) -> Result<String,
 
 #[tauri::command]
 async fn export_settings_json(app: AppHandle) -> Result<Option<String>, String> {
+    let lang = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        i18n::resolve_lang(&guard.config.language)
+    };
     let picked = rfd::AsyncFileDialog::new()
-        .set_title("Exportă setări CrisBox")
+        .set_title(i18n::dlg_export_settings(lang))
         .set_file_name("crisbox-settings.json")
         .add_filter("CrisBox Settings", &["json"])
         .save_file()
@@ -527,8 +545,13 @@ async fn export_settings_json(app: AppHandle) -> Result<Option<String>, String> 
 
 #[tauri::command]
 async fn import_settings_json(app: AppHandle) -> Result<Option<usize>, String> {
+    let lang = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        i18n::resolve_lang(&guard.config.language)
+    };
     let picked = rfd::AsyncFileDialog::new()
-        .set_title("Importă setări CrisBox")
+        .set_title(i18n::dlg_import_settings(lang))
         .add_filter("CrisBox Settings", &["json"])
         .pick_file()
         .await;
@@ -597,8 +620,13 @@ async fn export_full_backup(
         return Err("Parola de criptare trebuie să aibă cel puțin 8 caractere.".to_string());
     }
 
+    let lang = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        i18n::resolve_lang(&guard.config.language)
+    };
     let picked = rfd::AsyncFileDialog::new()
-        .set_title("Export complet cu sesiuni (.crisbox)")
+        .set_title(i18n::dlg_export_full(lang))
         .set_file_name("crisbox-backup.crisbox")
         .add_filter("CrisBox Encrypted Backup", &["crisbox"])
         .save_file()
@@ -636,8 +664,13 @@ async fn import_full_backup(
         return Err("Introdu parola fișierului .crisbox.".to_string());
     }
 
+    let lang = {
+        let state = app.state::<AppState>();
+        let guard = state.inner.lock().expect("AppState mutex poisoned");
+        i18n::resolve_lang(&guard.config.language)
+    };
     let picked = rfd::AsyncFileDialog::new()
-        .set_title("Import complet cu sesiuni (.crisbox)")
+        .set_title(i18n::dlg_import_full(lang))
         .add_filter("CrisBox Encrypted Backup", &["crisbox"])
         .pick_file()
         .await;
@@ -673,7 +706,7 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
         .get_window("main")
         .ok_or_else(|| "Fereastra principală nu există".to_string())?;
 
-    let (svc_name, svc_url, is_muted, is_sleeping, prevent_hibernate) = {
+    let (svc_name, svc_url, is_muted, is_sleeping, prevent_hibernate, lang) = {
         let state = app.state::<AppState>();
         let guard = state.inner.lock().expect("AppState mutex poisoned");
         let svc = guard
@@ -691,34 +724,38 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
             svc.muted,
             sleeping,
             svc.prevent_hibernate,
+            i18n::resolve_lang(&guard.config.language),
         )
     };
 
     let sleep_label = if is_sleeping {
-        format!("Trezește {svc_name}")
+        i18n::ctx_wake(lang, &svc_name)
     } else {
-        format!("Hibernează {svc_name} (Sleep)")
+        i18n::ctx_sleep(lang, &svc_name)
     };
     let sleep_action = if is_sleeping { "wake" } else { "sleep" };
     let mute_label = if is_muted {
-        "Activează sunet & notificări"
+        i18n::ctx_unmute(lang)
     } else {
-        "Pune pe Mut"
+        i18n::ctx_mute(lang)
     };
     let auto_hib_label = if prevent_hibernate {
-        "Permite hibernarea automată"
+        i18n::ctx_allow_auto_sleep(lang)
     } else {
-        "Nu hiberna automat"
+        i18n::ctx_prevent_auto_sleep(lang)
     };
 
     let mut builder = MenuBuilder::new(&app)
         .item(
-            &MenuItemBuilder::with_id(format!("ctx:open:{service_id}"), format!("Deschide {svc_name}"))
-                .build(&app)
-                .map_err(|e| e.to_string())?,
+            &MenuItemBuilder::with_id(
+                format!("ctx:open:{service_id}"),
+                i18n::ctx_open(lang, &svc_name),
+            )
+            .build(&app)
+            .map_err(|e| e.to_string())?,
         )
         .item(
-            &MenuItemBuilder::with_id(format!("ctx:reload:{service_id}"), "Reîncarcă")
+            &MenuItemBuilder::with_id(format!("ctx:reload:{service_id}"), i18n::ctx_reload(lang))
                 .build(&app)
                 .map_err(|e| e.to_string())?,
         )
@@ -744,7 +781,7 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
         .item(
             &MenuItemBuilder::with_id(
                 format!("ctx:custom_code:{service_id}"),
-                "Editează Custom CSS / JS...",
+                i18n::ctx_edit_custom_code(lang),
             )
             .build(&app)
             .map_err(|e| e.to_string())?,
@@ -752,7 +789,7 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
         .item(
             &MenuItemBuilder::with_id(
                 format!("ctx:clear_cache:{service_id}"),
-                "Curăță cache (păstrează login)",
+                i18n::ctx_clear_cache(lang),
             )
             .build(&app)
             .map_err(|e| e.to_string())?,
@@ -761,9 +798,9 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
     if service_id == "telegram" {
         let is_web_a = svc_url.contains("/a");
         let (tg_action, tg_label) = if is_web_a {
-            ("tg_switch_k", "Comută pe Telegram Web K")
+            ("tg_switch_k", i18n::ctx_tg_switch_k(lang))
         } else {
-            ("tg_switch_a", "Comută pe Telegram Web A")
+            ("tg_switch_a", i18n::ctx_tg_switch_a(lang))
         };
         builder = builder.item(
             &MenuItemBuilder::with_id(format!("ctx:{tg_action}:telegram"), tg_label)
@@ -777,7 +814,7 @@ async fn show_service_context_menu(app: AppHandle, service_id: String) -> Result
         .item(
             &MenuItemBuilder::with_id(
                 format!("ctx:open_ext:{service_id}"),
-                "Deschide URL în browser",
+                i18n::ctx_open_external(lang),
             )
             .build(&app)
             .map_err(|e| e.to_string())?,

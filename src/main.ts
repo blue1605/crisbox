@@ -1,6 +1,13 @@
 import './styles.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import {
+  applyStaticTranslations,
+  resolveLocale,
+  setLocale,
+  t,
+  type I18nKey,
+} from './i18n';
 import { getMuteIconSvg, getServiceAccent, getServiceIconSvg } from './icons';
 import type {
   BackupExportResult,
@@ -18,7 +25,9 @@ let currentTab: 'general' | 'services' | 'custom' = 'general';
 let selectedCustomServiceId = 'messenger';
 let toastTimer: number | null = null;
 let downloadHideTimer: number | null = null;
-let lastDownloadPath: string | null = null;
+let lastDownloadEvent: DownloadUpdatedEvent | null = null;
+let lastStorageStats: StorageStats | null = null;
+let lastDownloadDir: [string | null, string] | null = null;
 let suppressNextClick = false;
 let backupBusy = false;
 let wasOverlayOpen = false;
@@ -46,6 +55,7 @@ const elSleepingIcon = document.getElementById('sleeping-icon')!;
 const elSleepingTitle = document.getElementById('sleeping-title')!;
 const elSettingsOverlay = document.getElementById('settings-overlay')!;
 
+const elOptLanguage = document.getElementById('opt-language') as HTMLSelectElement;
 const elOptAutostart = document.getElementById('opt-autostart') as HTMLInputElement;
 const elOptStartMinimized = document.getElementById('opt-start-minimized') as HTMLInputElement;
 const elOptMinimizeTray = document.getElementById('opt-minimize-tray') as HTMLInputElement;
@@ -86,18 +96,18 @@ const elCustomCssInput = document.getElementById('custom-css-input') as HTMLText
 const elCustomJsInput = document.getElementById('custom-js-input') as HTMLTextAreaElement;
 const elToast = document.getElementById('toast')!;
 
-const CLEANUP_PRESET_META: Record<string, { title: string; desc: string }> = {
+const CLEANUP_PRESET_KEYS: Record<string, { title: I18nKey; desc: I18nKey }> = {
   messenger: {
-    title: 'Curățare automată UI Facebook (ascunde header-ul Facebook)',
-    desc: 'Se aplică strict pe rutele /messages; nu afectează login-ul sau 2FA.',
+    title: 'preset.messenger.title',
+    desc: 'preset.messenger.desc',
   },
   yahoo: {
-    title: 'Curățare automată reclame Yahoo Mail',
-    desc: 'Ascunde coloana laterală de reclame și sloturile promoționale.',
+    title: 'preset.yahoo.title',
+    desc: 'preset.yahoo.desc',
   },
   outlook: {
-    title: 'Curățare automată reclame Outlook.com',
-    desc: 'Ascunde panoul de reclame și bannerele Microsoft 365.',
+    title: 'preset.outlook.title',
+    desc: 'preset.outlook.desc',
   },
 };
 
@@ -142,12 +152,17 @@ function showToast(msg: string, action?: { label: string; onClick: () => void })
 }
 
 function renderStorageStats(stats: StorageStats) {
-  elStorageSummary.textContent =
-    `Profil partajat: ${formatMb(stats.shared_profile_bytes)} • Cache recuperabil: ${formatMb(stats.cache_bytes)}`;
+  lastStorageStats = stats;
+  elStorageSummary.textContent = t('general.storage.summary', {
+    profile: formatMb(stats.shared_profile_bytes),
+    cache: formatMb(stats.cache_bytes),
+  });
   const legacyTotal = stats.legacy_rustbox_bytes + stats.legacy_empty_bak_bytes;
   if (legacyTotal > 0) {
     elBtnCleanLegacyBackups.classList.remove('hidden');
-    elBtnCleanLegacyBackups.textContent = `Șterge backup vechi (${formatMb(legacyTotal)})`;
+    elBtnCleanLegacyBackups.textContent = t('general.storage.cleanLegacyWithSize', {
+      size: formatMb(legacyTotal),
+    });
   } else {
     elBtnCleanLegacyBackups.classList.add('hidden');
   }
@@ -158,7 +173,7 @@ async function refreshStorageStats() {
     const stats = await invoke<StorageStats>('get_storage_stats');
     renderStorageStats(stats);
   } catch {
-    elStorageSummary.textContent = 'Nu s-au putut calcula dimensiunile de pe disc.';
+    elStorageSummary.textContent = t('general.storage.error');
   }
 }
 
@@ -217,7 +232,8 @@ function renderSidebar() {
     btn.className = `svc-btn${isActive ? ' active' : ''}${rt.status === 'sleeping' ? ' sleeping' : ''}`;
     btn.style.setProperty('--svc-accent', getServiceAccent(svc.id));
     const shortcutHint = idx < 9 ? ` (Ctrl+${idx + 1})` : '';
-    btn.title = `${svc.name}${shortcutHint}${rt.status === 'sleeping' ? ' — Sleep' : ''} • Trage pentru reordonare`;
+    const sleepSuffix = rt.status === 'sleeping' ? t('sidebar.sleepSuffix') : '';
+    btn.title = `${svc.name}${shortcutHint}${sleepSuffix} • ${t('sidebar.dragHint')}`;
     btn.innerHTML = getServiceIconSvg(svc.id, 24, svc.name);
 
     if (rt.unread_count > 0) {
@@ -242,7 +258,7 @@ function renderSidebar() {
       const muteTag = document.createElement('span');
       muteTag.className = 'svc-mute-tag';
       muteTag.textContent = '×';
-      muteTag.title = 'Mut';
+      muteTag.title = t('sidebar.mutedTag');
       btn.appendChild(muteTag);
     }
 
@@ -350,13 +366,13 @@ function renderTopbarAndStage() {
   elTopbarName.textContent = svc.name;
 
   if (rt.status === 'sleeping') {
-    elTopbarStatus.textContent = 'Sleep';
+    elTopbarStatus.textContent = t('topbar.status.sleeping');
     elTopbarStatus.className = 'status-pill status-sleeping';
-    elSleepBtnLabel.textContent = 'Trezește';
+    elSleepBtnLabel.textContent = t('topbar.sleepBtn.wake');
   } else {
-    elTopbarStatus.textContent = 'Activ';
+    elTopbarStatus.textContent = t('topbar.status.active');
     elTopbarStatus.className = 'status-pill status-active';
-    elSleepBtnLabel.textContent = 'Sleep';
+    elSleepBtnLabel.textContent = t('topbar.sleepBtn.sleep');
   }
 
   elTopbarMutedPill.classList.toggle('hidden', !svc.muted);
@@ -373,7 +389,7 @@ function renderTopbarAndStage() {
     elLoadingView.classList.add('hidden');
     elSleepingView.classList.remove('hidden');
     elSleepingIcon.innerHTML = getServiceIconSvg(svc.id, 30, svc.name);
-    elSleepingTitle.textContent = `${svc.name} este în modul Sleep`;
+    elSleepingTitle.textContent = t('stage.sleeping.title', { name: svc.name });
   } else {
     elSettingsOverlay.classList.add('hidden');
     elSleepingView.classList.add('hidden');
@@ -384,6 +400,7 @@ function renderTopbarAndStage() {
 function renderGeneralSettings() {
   if (!snapshot) return;
   const cfg = snapshot.config;
+  elOptLanguage.value = cfg.language ?? 'auto';
   elOptAutostart.checked = cfg.autostart_enabled;
   elOptStartMinimized.checked = cfg.start_minimized_to_tray;
   elOptMinimizeTray.checked = cfg.minimize_to_tray;
@@ -410,24 +427,24 @@ function renderServicesTab() {
     card.className = `svc-config-card${svc.enabled ? '' : ' is-disabled'}`;
 
     const statusBadge = !svc.enabled
-      ? '<span class="status-pill status-sleeping">Ascuns</span>'
+      ? `<span class="status-pill status-sleeping">${t('services.status.hidden')}</span>`
       : rt.status === 'sleeping'
-        ? '<span class="status-pill status-sleeping">Sleep</span>'
-        : '<span class="status-pill status-active">Încărcat</span>';
+        ? `<span class="status-pill status-sleeping">${t('services.status.sleep')}</span>`
+        : `<span class="status-pill status-active">${t('services.status.loaded')}</span>`;
 
-    const customBadge = svc.is_custom ? '<span class="svc-cat-pill">Custom</span>' : '';
+    const customBadge = svc.is_custom ? `<span class="svc-cat-pill">${t('services.customPill')}</span>` : '';
     const removeBtnHtml = svc.is_custom
-      ? '<button type="button" class="btn-danger btn-sm svc-remove-btn">Șterge</button>'
+      ? `<button type="button" class="btn-danger btn-sm svc-remove-btn">${t('services.removeBtn')}</button>`
       : '';
     const tgVariant = svc.url.includes('/a') ? 'a' : 'k';
     const tgVariantRowHtml =
       svc.id === 'telegram'
         ? `
         <div class="svc-card-inline">
-          <span>Versiune Telegram Web</span>
+          <span>${t('services.tgVariantLabel')}</span>
           <select class="select-input svc-tg-variant">
-            <option value="k" ${tgVariant === 'k' ? 'selected' : ''}>Web K (clasic)</option>
-            <option value="a" ${tgVariant === 'a' ? 'selected' : ''}>Web A (React — stabil la video/sleep)</option>
+            <option value="k" ${tgVariant === 'k' ? 'selected' : ''}>${t('services.tgVariantK')}</option>
+            <option value="a" ${tgVariant === 'a' ? 'selected' : ''}>${t('services.tgVariantA')}</option>
           </select>
         </div>`
         : '';
@@ -440,27 +457,27 @@ function renderServicesTab() {
         </div>
         <div class="svc-head-right">
           <div class="svc-order-btns">
-            <button type="button" class="btn-ghost btn-xs svc-move-up" title="Mută mai sus" ${idx === 0 ? 'disabled' : ''}>↑</button>
-            <button type="button" class="btn-ghost btn-xs svc-move-down" title="Mută mai jos" ${idx === total - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="btn-ghost btn-xs svc-move-up" title="${escapeHtml(t('services.moveUpTitle'))}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="btn-ghost btn-xs svc-move-down" title="${escapeHtml(t('services.moveDownTitle'))}" ${idx === total - 1 ? 'disabled' : ''}>↓</button>
           </div>
           ${statusBadge}
         </div>
       </div>
       <div class="svc-card-controls">
         <label class="svc-card-inline">
-          <span>Activ în sidebar</span>
-          <input type="checkbox" class="toggle svc-enabled" ${svc.enabled ? 'checked' : ''} ${svc.enabled && enabledCount <= 1 ? 'disabled title="Trebuie să rămână cel puțin un serviciu activ"' : ''} />
+          <span>${t('services.enabledLabel')}</span>
+          <input type="checkbox" class="toggle svc-enabled" ${svc.enabled ? 'checked' : ''} ${svc.enabled && enabledCount <= 1 ? `disabled title="${escapeHtml(t('services.atLeastOneTitle'))}"` : ''} />
         </label>
         <label class="svc-card-inline">
-          <span>Încarcă automat la pornire (pt. notificări)</span>
+          <span>${t('services.autoLoadLabel')}</span>
           <input type="checkbox" class="toggle svc-auto-load" ${svc.auto_load_on_start ? 'checked' : ''} />
         </label>
         <label class="svc-card-inline">
-          <span>Nu hiberna automat</span>
+          <span>${t('services.preventHibLabel')}</span>
           <input type="checkbox" class="toggle svc-prevent-hib" ${svc.prevent_hibernate ? 'checked' : ''} />
         </label>
         <label class="svc-card-inline">
-          <span>Mut (fără sunet și notificări)</span>
+          <span>${t('services.mutedLabel')}</span>
           <input type="checkbox" class="toggle svc-muted" ${svc.muted ? 'checked' : ''} />
         </label>
         <div class="svc-card-inline">
@@ -470,11 +487,11 @@ function renderServicesTab() {
         ${tgVariantRowHtml}
       </div>
       <div class="svc-card-actions">
-        <button type="button" class="btn-secondary btn-sm svc-sleep-btn" ${!svc.enabled ? 'disabled' : ''}>${rt.status === 'sleeping' ? 'Trezește' : 'Sleep'}</button>
-        <button type="button" class="btn-secondary btn-sm svc-reload-btn" ${!svc.enabled ? 'disabled' : ''}>Reîncarcă</button>
-        <button type="button" class="btn-secondary btn-sm svc-clear-cache-btn">Curăță cache</button>
-        <button type="button" class="btn-ghost btn-sm svc-reset-session-btn" title="Șterge toate datele și cookie-urile acestui serviciu">Reset sesiune</button>
-        <button type="button" class="btn-ghost btn-sm svc-custom-btn">CSS / JS</button>
+        <button type="button" class="btn-secondary btn-sm svc-sleep-btn" ${!svc.enabled ? 'disabled' : ''}>${rt.status === 'sleeping' ? t('services.btnWake') : t('services.btnSleep')}</button>
+        <button type="button" class="btn-secondary btn-sm svc-reload-btn" ${!svc.enabled ? 'disabled' : ''}>${t('services.btnReload')}</button>
+        <button type="button" class="btn-secondary btn-sm svc-clear-cache-btn">${t('services.btnClearCache')}</button>
+        <button type="button" class="btn-ghost btn-sm svc-reset-session-btn" title="${escapeHtml(t('services.btnResetSessionTitle'))}">${t('services.btnResetSession')}</button>
+        <button type="button" class="btn-ghost btn-sm svc-custom-btn">${t('services.btnCustomCssJs')}</button>
         ${removeBtnHtml}
       </div>
     `;
@@ -505,7 +522,7 @@ function renderServicesTab() {
         });
       } catch (err) {
         enabledInput.checked = svc.enabled;
-        showToast(`Eroare: ${String(err)}`);
+        showToast(t('toast.error', { err: String(err) }));
       }
     };
 
@@ -524,12 +541,10 @@ function renderServicesTab() {
         const nextVariant = tgSelect.value;
         try {
           await invoke<string>('set_telegram_variant', { variant: nextVariant });
-          showToast(
-            `Telegram a fost comutat pe Web ${nextVariant.toUpperCase()} (dacă cere login, scanează codul QR o singură dată).`,
-          );
+          showToast(t('toast.tgSwitched', { variant: nextVariant.toUpperCase() }));
         } catch (err) {
           tgSelect.value = tgVariant;
-          showToast(`Eroare: ${String(err)}`);
+          showToast(t('toast.error', { err: String(err) }));
         }
       });
     }
@@ -544,28 +559,26 @@ function renderServicesTab() {
 
     card.querySelector('.svc-reload-btn')!.addEventListener('click', () => {
       void invoke('reload_service', { serviceId: svc.id });
-      showToast(`Se reîncarcă ${svc.name}...`);
+      showToast(t('toast.reloading', { name: svc.name }));
     });
 
     card.querySelector('.svc-clear-cache-btn')!.addEventListener('click', async () => {
       try {
         await invoke('clear_service_cache', { serviceId: svc.id, fullReset: false });
-        showToast(`Cache-ul pentru ${svc.name} a fost curățat (sesiunea păstrată).`);
+        showToast(t('toast.cacheCleared', { name: svc.name }));
       } catch (err) {
-        showToast(`Eroare: ${String(err)}`);
+        showToast(t('toast.error', { err: String(err) }));
       }
     });
 
     card.querySelector('.svc-reset-session-btn')!.addEventListener('click', async () => {
-      const confirmed = window.confirm(
-        `Sigur dorești să resetezi complet sesiunea pentru ${svc.name}? Va trebui să te autentifici din nou.`,
-      );
+      const confirmed = window.confirm(t('confirm.resetSession', { name: svc.name }));
       if (!confirmed) return;
       try {
         await invoke('clear_service_cache', { serviceId: svc.id, fullReset: true });
-        showToast(`Sesiunea pentru ${svc.name} a fost resetată complet.`);
+        showToast(t('toast.sessionReset', { name: svc.name }));
       } catch (err) {
-        showToast(`Eroare: ${String(err)}`);
+        showToast(t('toast.error', { err: String(err) }));
       }
     });
 
@@ -577,15 +590,13 @@ function renderServicesTab() {
     const removeBtn = card.querySelector('.svc-remove-btn');
     if (removeBtn) {
       removeBtn.addEventListener('click', async () => {
-        const confirmed = window.confirm(
-          `Ștergi serviciul custom „${svc.name}” din CrisBox?`,
-        );
+        const confirmed = window.confirm(t('confirm.removeService', { name: svc.name }));
         if (!confirmed) return;
         try {
           await invoke('remove_custom_service', { serviceId: svc.id });
-          showToast(`Serviciul ${svc.name} a fost șters.`);
+          showToast(t('toast.serviceRemoved', { name: svc.name }));
         } catch (err) {
-          showToast(`Eroare: ${String(err)}`);
+          showToast(t('toast.error', { err: String(err) }));
         }
       });
     }
@@ -618,11 +629,11 @@ function renderCustomTab() {
 
   elCustomSvcName.textContent = svc.name;
   elCustomEnabled.checked = svc.custom_code_enabled;
-  const presetMeta = CLEANUP_PRESET_META[svc.id];
-  if (presetMeta) {
+  const presetKeys = CLEANUP_PRESET_KEYS[svc.id];
+  if (presetKeys) {
     elCleanupPresetRow.classList.remove('hidden');
-    elCleanupPresetTitle.textContent = presetMeta.title;
-    elCleanupPresetDesc.textContent = presetMeta.desc;
+    elCleanupPresetTitle.textContent = t(presetKeys.title);
+    elCleanupPresetDesc.textContent = t(presetKeys.desc);
   } else {
     elCleanupPresetRow.classList.add('hidden');
   }
@@ -632,13 +643,14 @@ function renderCustomTab() {
 }
 
 function renderDownloadDirDisplay(custom: string | null, effective: string) {
+  lastDownloadDir = [custom, effective];
   if (custom) {
     elDownloadDirDisplay.textContent = custom;
     elBtnResetDownloadDir.disabled = false;
   } else {
     elDownloadDirDisplay.textContent = effective
-      ? `Implicit Windows (${effective})`
-      : 'Implicit Windows';
+      ? t('general.downloadDir.defaultWithPath', { path: effective })
+      : t('general.downloadDir.default');
     elBtnResetDownloadDir.disabled = true;
   }
 }
@@ -648,23 +660,23 @@ async function refreshDownloadDir() {
     const [custom, effective] = await invoke<[string | null, string]>('get_download_dir');
     renderDownloadDirDisplay(custom, effective);
   } catch {
-    elDownloadDirDisplay.textContent = 'Implicit Windows';
+    elDownloadDirDisplay.textContent = t('general.downloadDir.default');
   }
 }
 
 function updateTopbarDownload(ev: DownloadUpdatedEvent) {
-  lastDownloadPath = ev.path;
+  lastDownloadEvent = ev;
   elTopbarDownload.classList.remove('hidden', 'is-started', 'is-completed', 'is-interrupted');
   elTopbarDownload.classList.add(`is-${ev.state}`);
 
   if (ev.state === 'started') {
-    elTopbarDownloadText.textContent = `Se descarcă: ${ev.filename}`;
+    elTopbarDownloadText.textContent = t('topbar.dl.started', { filename: ev.filename });
   } else if (ev.state === 'completed') {
-    elTopbarDownloadText.textContent = `Salvat: ${ev.filename}`;
+    elTopbarDownloadText.textContent = t('topbar.dl.completed', { filename: ev.filename });
   } else {
-    elTopbarDownloadText.textContent = `Întrerupt: ${ev.filename}`;
+    elTopbarDownloadText.textContent = t('topbar.dl.interrupted', { filename: ev.filename });
   }
-  elBtnTopbarDownloadOpen.title = `${ev.path} • Click pentru a deschide în folder`;
+  elBtnTopbarDownloadOpen.title = t('topbar.dl.openHint', { path: ev.path });
 
   if (downloadHideTimer !== null) {
     window.clearTimeout(downloadHideTimer);
@@ -697,8 +709,36 @@ function selectTab(tab: 'general' | 'services' | 'custom') {
   }
 }
 
+function applyUiLocale(languageSetting?: string | null) {
+  setLocale(resolveLocale(languageSetting));
+  applyStaticTranslations();
+  if (lastStorageStats) {
+    renderStorageStats(lastStorageStats);
+  }
+  if (lastDownloadDir) {
+    renderDownloadDirDisplay(lastDownloadDir[0], lastDownloadDir[1]);
+  }
+  if (lastDownloadEvent && !elTopbarDownload.classList.contains('hidden')) {
+    if (lastDownloadEvent.state === 'started') {
+      elTopbarDownloadText.textContent = t('topbar.dl.started', {
+        filename: lastDownloadEvent.filename,
+      });
+    } else if (lastDownloadEvent.state === 'completed') {
+      elTopbarDownloadText.textContent = t('topbar.dl.completed', {
+        filename: lastDownloadEvent.filename,
+      });
+    } else {
+      elTopbarDownloadText.textContent = t('topbar.dl.interrupted', {
+        filename: lastDownloadEvent.filename,
+      });
+    }
+    elBtnTopbarDownloadOpen.title = t('topbar.dl.openHint', { path: lastDownloadEvent.path });
+  }
+}
+
 function renderAll(next: ShellSnapshot) {
   snapshot = next;
+  applyUiLocale(next.config.language);
   renderSidebar();
   renderTopbarAndStage();
   if (snapshot.overlay_open) {
@@ -726,7 +766,7 @@ async function openSettings(tab: 'general' | 'services' | 'custom') {
 function bindEvents() {
   document.getElementById('btn-sleep-inactive')!.addEventListener('click', () => {
     void invoke('hibernate_inactive');
-    showToast('Serviciile inactive au fost puse în modul Sleep.');
+    showToast(t('toast.sleepInactive'));
   });
 
   elBtnSettings.addEventListener('click', () => {
@@ -833,8 +873,8 @@ function bindEvents() {
   });
 
   elBtnTopbarDownloadOpen.addEventListener('click', () => {
-    if (lastDownloadPath) {
-      void invoke('reveal_path', { path: lastDownloadPath });
+    if (lastDownloadEvent?.path) {
+      void invoke('reveal_path', { path: lastDownloadEvent.path });
     } else {
       void invoke('open_download_dir');
     }
@@ -853,10 +893,10 @@ function bindEvents() {
       const picked = await invoke<string | null>('pick_download_dir');
       if (picked) {
         renderDownloadDirDisplay(picked, picked);
-        showToast(`Folderul de descărcări a fost setat: ${picked}`);
+        showToast(t('toast.downloadDirSet', { dir: picked }));
       }
     } catch (err) {
-      showToast(`Eroare: ${String(err)}`);
+      showToast(t('toast.error', { err: String(err) }));
     }
   });
 
@@ -864,9 +904,9 @@ function bindEvents() {
     try {
       const effective = await invoke<string>('reset_download_dir');
       renderDownloadDirDisplay(null, effective);
-      showToast(`Folderul de descărcări a revenit la implicit (${effective}).`);
+      showToast(t('toast.downloadDirReset', { dir: effective }));
     } catch (err) {
-      showToast(`Eroare: ${String(err)}`);
+      showToast(t('toast.error', { err: String(err) }));
     }
   });
 
@@ -874,7 +914,7 @@ function bindEvents() {
     void invoke('open_download_dir');
   });
 
-  document.getElementById('btn-save-general')!.addEventListener('click', async () => {
+  const saveGeneral = async (toastKey: 'toast.generalSaved' | 'toast.languageChanged') => {
     try {
       await invoke('save_general_settings', {
         autoHibernateMinutes: Number(elOptHibernateMins.value),
@@ -882,11 +922,27 @@ function bindEvents() {
         minimizeToTray: elOptMinimizeTray.checked,
         startMinimizedToTray: elOptStartMinimized.checked,
         autostartEnabled: elOptAutostart.checked,
+        language: elOptLanguage.value,
       });
-      showToast('Setările generale au fost salvate.');
+      showToast(t(toastKey));
     } catch (err) {
-      showToast(`Eroare: ${String(err)}`);
+      showToast(t('toast.error', { err: String(err) }));
     }
+  };
+
+  elOptLanguage.addEventListener('change', () => {
+    applyUiLocale(elOptLanguage.value);
+    if (snapshot) {
+      renderSidebar();
+      renderTopbarAndStage();
+      renderServicesTab();
+      renderCustomTab();
+    }
+    void saveGeneral('toast.languageChanged');
+  });
+
+  document.getElementById('btn-save-general')!.addEventListener('click', () => {
+    void saveGeneral('toast.generalSaved');
   });
 
   const setBackupButtonsDisabled = (disabled: boolean) => {
@@ -903,10 +959,10 @@ function bindEvents() {
     try {
       const savedPath = await invoke<string | null>('export_settings_json');
       if (savedPath) {
-        showToast('Setările au fost exportate în .json.');
+        showToast(t('toast.settingsExported'));
       }
     } catch (err) {
-      showToast(`Eroare export setări: ${String(err)}`);
+      showToast(t('toast.settingsExportErr', { err: String(err) }));
     } finally {
       setBackupButtonsDisabled(false);
     }
@@ -918,10 +974,10 @@ function bindEvents() {
     try {
       const count = await invoke<number | null>('import_settings_json');
       if (count !== null) {
-        showToast(`Setările au fost importate (${count} servicii configurate).`);
+        showToast(t('toast.settingsImported', { count }));
       }
     } catch (err) {
-      showToast(`Eroare import setări: ${String(err)}`);
+      showToast(t('toast.settingsImportErr', { err: String(err) }));
     } finally {
       setBackupButtonsDisabled(false);
     }
@@ -931,22 +987,25 @@ function bindEvents() {
     if (backupBusy) return;
     const passphrase = elBackupPassphrase.value;
     if (passphrase.length < 8) {
-      showToast('Introdu o parolă de minim 8 caractere pentru criptare.');
+      showToast(t('toast.passphraseMin'));
       elBackupPassphrase.focus();
       return;
     }
     setBackupButtonsDisabled(true);
-    showToast('Se pregătește exportul criptat (serviciile trec temporar pe Sleep)...');
+    showToast(t('toast.exportPreparing'));
     try {
       const res = await invoke<BackupExportResult | null>('export_full_backup', { passphrase });
       if (res) {
         elBackupPassphrase.value = '';
         showToast(
-          `Backup criptat salvat (${res.cookie_count} cookie-uri, ${formatMb(res.size_bytes)}).`,
+          t('toast.exportSaved', {
+            cookies: res.cookie_count,
+            size: formatMb(res.size_bytes),
+          }),
         );
       }
     } catch (err) {
-      showToast(`Eroare export complet: ${String(err)}`);
+      showToast(t('toast.exportErr', { err: String(err) }));
     } finally {
       setBackupButtonsDisabled(false);
     }
@@ -956,13 +1015,11 @@ function bindEvents() {
     if (backupBusy) return;
     const passphrase = elBackupPassphrase.value;
     if (!passphrase) {
-      showToast('Introdu parola fișierului .crisbox pentru import.');
+      showToast(t('toast.importNeedPass'));
       elBackupPassphrase.focus();
       return;
     }
-    const confirmed = window.confirm(
-      'Importul complet va înlocui setările și sesiunile locale cu cele din arhiva .crisbox și va reporni CrisBox. Continui?',
-    );
+    const confirmed = window.confirm(t('confirm.importFull'));
     if (!confirmed) return;
 
     setBackupButtonsDisabled(true);
@@ -971,11 +1028,14 @@ function bindEvents() {
       if (res) {
         elBackupPassphrase.value = '';
         showToast(
-          `Import pregătit (${res.cookie_count} cookie-uri, ${res.service_count} servicii). CrisBox repornește...`,
+          t('toast.importPreparing', {
+            cookies: res.cookie_count,
+            services: res.service_count,
+          }),
         );
       }
     } catch (err) {
-      showToast(`Eroare import complet: ${String(err)}`);
+      showToast(t('toast.importErr', { err: String(err) }));
       setBackupButtonsDisabled(false);
     }
   });
@@ -985,26 +1045,24 @@ function bindEvents() {
     try {
       const [freed, stats] = await invoke<[number, StorageStats]>('clear_global_cache');
       renderStorageStats(stats);
-      showToast(`Cache curățat (${formatMb(freed)} eliberați; login-urile au fost păstrate).`);
+      showToast(t('toast.globalCacheCleared', { freed: formatMb(freed) }));
     } catch (err) {
-      showToast(`Eroare curățare cache: ${String(err)}`);
+      showToast(t('toast.globalCacheErr', { err: String(err) }));
     } finally {
       elBtnClearGlobalCache.disabled = false;
     }
   });
 
   elBtnCleanLegacyBackups.addEventListener('click', async () => {
-    const confirmed = window.confirm(
-      'Ștergi definitiv vechiul backup RustBox și folderul temporar vechi? Sesiunile active CrisBox NU sunt afectate.',
-    );
+    const confirmed = window.confirm(t('confirm.cleanLegacy'));
     if (!confirmed) return;
     elBtnCleanLegacyBackups.disabled = true;
     try {
       const [freed, stats] = await invoke<[number, StorageStats]>('cleanup_legacy_backups');
       renderStorageStats(stats);
-      showToast(`Backup vechi șters (${formatMb(freed)} eliberați).`);
+      showToast(t('toast.legacyDeleted', { freed: formatMb(freed) }));
     } catch (err) {
-      showToast(`Eroare la ștergerea backup-ului: ${String(err)}`);
+      showToast(t('toast.legacyDeleteErr', { err: String(err) }));
     } finally {
       elBtnCleanLegacyBackups.disabled = false;
     }
@@ -1015,7 +1073,7 @@ function bindEvents() {
     const url = elCustomSvcUrlInput.value.trim();
     const category = elCustomSvcCatInput.value as ServiceCategory;
     if (!name || !url) {
-      showToast('Completează atât numele cât și URL-ul serviciului.');
+      showToast(t('toast.customNeedFields'));
       return;
     }
     elBtnAddCustomService.disabled = true;
@@ -1023,9 +1081,9 @@ function bindEvents() {
       await invoke<string>('add_custom_service', { name, url, category });
       elCustomSvcNameInput.value = '';
       elCustomSvcUrlInput.value = '';
-      showToast(`Serviciul „${name}” a fost adăugat!`);
+      showToast(t('toast.customAdded', { name }));
     } catch (err) {
-      showToast(`Eroare: ${String(err)}`);
+      showToast(t('toast.error', { err: String(err) }));
     } finally {
       elBtnAddCustomService.disabled = false;
     }
@@ -1039,7 +1097,7 @@ function bindEvents() {
     elCustomCssInput.value = elCustomCssInput.value.trim()
       ? `${elCustomCssInput.value.trim()}\n\n${preset}`
       : preset;
-    showToast('Presetul de curățare a fost copiat în editor.');
+    showToast(t('toast.presetCopied'));
   });
 
   const saveCustom = async (reloadServiceNow: boolean) => {
@@ -1052,13 +1110,9 @@ function bindEvents() {
         customJs: elCustomJsInput.value,
         reloadServiceNow,
       });
-      showToast(
-        reloadServiceNow
-          ? 'Codul custom a fost salvat și serviciul reîncărcat.'
-          : 'CSS-ul a fost aplicat live!',
-      );
+      showToast(t(reloadServiceNow ? 'toast.customSavedReload' : 'toast.customSavedLive'));
     } catch (err) {
-      showToast(`Eroare: ${String(err)}`);
+      showToast(t('toast.error', { err: String(err) }));
     }
   };
 
@@ -1134,6 +1188,7 @@ function bindEvents() {
 }
 
 async function init() {
+  applyUiLocale('auto');
   bindEvents();
   await listen<ShellSnapshot>('crisbox://state-changed', (event) => {
     renderAll(event.payload);
@@ -1146,7 +1201,7 @@ async function init() {
     updateTopbarDownload(event.payload);
   });
   await listen<number>('crisbox://import-applied', (event) => {
-    showToast(`Sesiunile și setările au fost restaurate (${event.payload} cookie-uri).`);
+    showToast(t('toast.importApplied', { cookies: event.payload }));
   });
   const initial = await invoke<ShellSnapshot>('get_state');
   renderAll(initial);

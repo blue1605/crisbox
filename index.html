@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ro">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,15 +7,16 @@
   </head>
   <body>
     <div id="app-shell">
-      <aside id="sidebar" aria-label="Servicii de mesagerie">
-        <nav id="service-list" aria-label="Lista aplicații"></nav>
+      <aside id="sidebar" data-i18n-aria="aria.sidebar" aria-label="Messaging services">
+        <nav id="service-list" data-i18n-aria="aria.appList" aria-label="Application list"></nav>
 
         <div class="sidebar-footer">
           <button
             id="btn-sleep-inactive"
             class="sidebar-action-btn"
             type="button"
-            title="Hibernează serviciile inactive (economisește RAM)"
+            data-i18n-title="sidebar.sleepInactiveTitle"
+            title="Sleep inactive services (save RAM)"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" />
@@ -25,7 +26,8 @@
             id="btn-settings"
             class="sidebar-action-btn"
             type="button"
-            title="Setări & Custom CSS/JS (Ctrl+,)"
+            data-i18n-title="sidebar.settingsTitle"
+            title="Settings &amp; Custom CSS/JS (Ctrl+,)"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3" />
@@ -36,7 +38,8 @@
             id="btn-quit-app"
             class="sidebar-action-btn sidebar-quit-btn"
             type="button"
-            title="Închidere completă CrisBox (oprește și din System Tray)"
+            data-i18n-title="sidebar.quitTitle"
+            title="Quit CrisBox completely (also exits System Tray)"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
@@ -51,23 +54,23 @@
           <div class="topbar-left">
             <span id="topbar-icon" class="topbar-service-icon"></span>
             <span id="topbar-name" class="topbar-service-name">CrisBox</span>
-            <span id="topbar-status" class="status-pill status-active">Activ</span>
-            <span id="topbar-muted-pill" class="status-pill status-muted hidden">Mut</span>
+            <span id="topbar-status" class="status-pill status-active" data-i18n="topbar.status.active">Active</span>
+            <span id="topbar-muted-pill" class="status-pill status-muted hidden" data-i18n="topbar.pill.muted">Muted</span>
           </div>
 
           <div id="topbar-download" class="topbar-download hidden">
-            <button id="btn-topbar-download-open" class="topbar-download-main" type="button" title="Click pentru a deschide fișierul în folder">
+            <button id="btn-topbar-download-open" class="topbar-download-main" type="button" data-i18n-title="topbar.dl.defaultOpenTitle" title="Click to reveal file in folder">
               <span class="dl-dot" aria-hidden="true"></span>
               <span id="topbar-download-text" class="topbar-download-text"></span>
             </button>
-            <button id="btn-topbar-download-close" class="topbar-download-close" type="button" title="Ascunde">×</button>
+            <button id="btn-topbar-download-close" class="topbar-download-close" type="button" data-i18n-title="topbar.dl.hideTitle" title="Hide">×</button>
           </div>
 
           <div class="topbar-actions">
-            <div class="nav-group" role="group" aria-label="Navigare pagină">
-              <button id="btn-nav-back" class="top-btn top-btn-compact" type="button" title="Înapoi în pagină">←</button>
-              <button id="btn-nav-forward" class="top-btn top-btn-compact" type="button" title="Înainte în pagină">→</button>
-              <button id="btn-nav-home" class="top-btn top-btn-compact" type="button" title="Revino la pagina principală a serviciului">
+            <div class="nav-group" role="group" data-i18n-aria="aria.navGroup" aria-label="Page navigation">
+              <button id="btn-nav-back" class="top-btn top-btn-compact" type="button" data-i18n-title="topbar.btn.back" title="Go back">←</button>
+              <button id="btn-nav-forward" class="top-btn top-btn-compact" type="button" data-i18n-title="topbar.btn.forward" title="Go forward">→</button>
+              <button id="btn-nav-home" class="top-btn top-btn-compact" type="button" data-i18n-title="topbar.btn.home" title="Return to service home page">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M3 10.5 12 3l9 7.5" />
                   <path d="M5 10v10h14V10" />
@@ -75,32 +78,32 @@
               </button>
             </div>
 
-            <button id="btn-reload" class="top-btn" type="button" title="Reîncarcă serviciul (Ctrl+R)">
+            <button id="btn-reload" class="top-btn" type="button" data-i18n-title="topbar.btn.reload" title="Reload service (Ctrl+R)">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
                 <path d="M3 3v5h5" />
               </svg>
             </button>
 
-            <div class="zoom-group" role="group" aria-label="Control Zoom">
-              <button id="btn-zoom-out" class="top-btn top-btn-compact" type="button" title="Micșorează zoom (Ctrl+-)">−</button>
-              <button id="btn-zoom-reset" class="zoom-label" type="button" title="Resetează zoom la 100% (Ctrl+0)">100%</button>
-              <button id="btn-zoom-in" class="top-btn top-btn-compact" type="button" title="Mărește zoom (Ctrl++)">+</button>
+            <div class="zoom-group" role="group" data-i18n-aria="aria.zoomGroup" aria-label="Zoom control">
+              <button id="btn-zoom-out" class="top-btn top-btn-compact" type="button" data-i18n-title="topbar.btn.zoomOut" title="Zoom out (Ctrl+-)">−</button>
+              <button id="btn-zoom-reset" class="zoom-label" type="button" data-i18n-title="topbar.btn.zoomReset" title="Reset zoom to 100% (Ctrl+0)">100%</button>
+              <button id="btn-zoom-in" class="top-btn top-btn-compact" type="button" data-i18n-title="topbar.btn.zoomIn" title="Zoom in (Ctrl++)">+</button>
             </div>
 
-            <button id="btn-mute" class="top-btn" type="button" title="Mut / Activează sunetul și notificările">
+            <button id="btn-mute" class="top-btn" type="button" data-i18n-title="topbar.btn.mute" title="Mute / Unmute sound &amp; notifications">
               <span id="mute-icon-slot"></span>
             </button>
 
-            <button id="btn-sleep-toggle" class="top-btn" type="button" title="Hibernează / Trezește serviciul">
+            <button id="btn-sleep-toggle" class="top-btn" type="button" data-i18n-title="topbar.btn.sleepToggle" title="Sleep / Wake service">
               <span id="sleep-btn-label">Sleep</span>
             </button>
 
-            <button id="btn-custom-code" class="top-btn" type="button" title="Editor Custom CSS / JS pentru acest serviciu">
+            <button id="btn-custom-code" class="top-btn" type="button" data-i18n-title="topbar.btn.customCode" title="Custom CSS / JS editor for this service">
               <span>&lt;/&gt;</span>
             </button>
 
-            <button id="btn-open-downloads" class="top-btn" type="button" title="Deschide folderul de descărcări">
+            <button id="btn-open-downloads" class="top-btn" type="button" data-i18n-title="topbar.btn.openDownloads" title="Open downloads folder">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
@@ -108,7 +111,7 @@
               </svg>
             </button>
 
-            <button id="btn-open-external" class="top-btn" type="button" title="Deschide în browserul implicit">
+            <button id="btn-open-external" class="top-btn" type="button" data-i18n-title="topbar.btn.openExternal" title="Open in default browser">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                 <polyline points="15 3 21 3 21 9" />
@@ -122,35 +125,34 @@
           <section id="loading-view" class="stage-card-wrap">
             <div class="stage-card">
               <div class="spinner" aria-hidden="true"></div>
-              <h2>Se încarcă serviciul...</h2>
-              <p>Se inițializează serviciul în WebView2.</p>
+              <h2 data-i18n="stage.loading.title">Loading service...</h2>
+              <p data-i18n="stage.loading.desc">Initializing service in WebView2.</p>
             </div>
           </section>
 
           <section id="sleeping-view" class="stage-card-wrap hidden">
             <div class="stage-card">
               <div id="sleeping-icon" class="sleeping-icon"></div>
-              <h2 id="sleeping-title">Serviciu în modul Sleep</h2>
-              <p>
-                Procesul WebView2 a fost închis pentru a elibera memoria RAM.
-                Sesiunea și autentificarea sunt păstrate în siguranță pe disc.
+              <h2 id="sleeping-title" data-i18n="stage.sleeping.defaultTitle">Service is sleeping</h2>
+              <p data-i18n="stage.sleeping.desc">
+                The WebView2 process was closed to free RAM. Your session and login stay safely stored on disk.
               </p>
-              <button id="btn-wake-now" class="btn-primary" type="button">
-                Trezește acum
+              <button id="btn-wake-now" class="btn-primary" type="button" data-i18n="stage.sleeping.wakeNow">
+                Wake now
               </button>
             </div>
           </section>
 
-          <section id="settings-overlay" class="overlay-wrap hidden" aria-label="Setări CrisBox">
+          <section id="settings-overlay" class="overlay-wrap hidden" data-i18n-aria="aria.settings" aria-label="CrisBox Settings">
             <div class="settings-panel">
               <div class="settings-header">
                 <div class="settings-tabs" role="tablist">
-                  <button class="tab-btn active" data-tab="general" type="button">General</button>
-                  <button class="tab-btn" data-tab="services" type="button">Servicii</button>
-                  <button class="tab-btn" data-tab="custom" type="button">Custom CSS &amp; JS</button>
+                  <button class="tab-btn active" data-tab="general" type="button" data-i18n="tabs.general">General</button>
+                  <button class="tab-btn" data-tab="services" type="button" data-i18n="tabs.services">Services</button>
+                  <button class="tab-btn" data-tab="custom" type="button" data-i18n="tabs.custom">Custom CSS &amp; JS</button>
                 </div>
-                <button id="btn-close-settings" class="btn-ghost" type="button" title="Înapoi la mesaje (Esc)">
-                  Înapoi la chat ✕
+                <button id="btn-close-settings" class="btn-ghost" type="button" data-i18n="settings.backToChat" data-i18n-title="settings.backToChatTitle" title="Back to messages (Esc)">
+                  Back to chat ✕
                 </button>
               </div>
 
@@ -158,98 +160,110 @@
                 <!-- TAB 1: GENERAL -->
                 <div id="tab-general" class="tab-pane active">
                   <div class="panel-section">
-                    <h3>Comportament aplicație &amp; Windows</h3>
+                    <h3 data-i18n="general.sectionBehavior">App &amp; Windows Behavior</h3>
+
+                    <div class="setting-row">
+                      <div>
+                        <div class="setting-title" data-i18n="general.lang.title">Interface language</div>
+                        <div class="setting-desc" data-i18n="general.lang.desc">Automatically follows your Windows display language, or choose a specific language.</div>
+                      </div>
+                      <select id="opt-language" class="select-input">
+                        <option value="auto" data-i18n="general.lang.auto">Auto (Windows)</option>
+                        <option value="en" data-i18n="general.lang.en">English</option>
+                        <option value="ro" data-i18n="general.lang.ro">Română</option>
+                      </select>
+                    </div>
 
                     <label class="setting-row">
                       <div>
-                        <div class="setting-title">Pornire automată cu Windows</div>
-                        <div class="setting-desc">Adaugă CrisBox la pornirea Windows (cu argumentul <code>--minimized</code>).</div>
+                        <div class="setting-title" data-i18n="general.autostart.title">Start automatically with Windows</div>
+                        <div class="setting-desc" data-i18n-html="general.autostart.descHtml">Adds CrisBox to Windows startup (with <code>--minimized</code> argument).</div>
                       </div>
                       <input id="opt-autostart" type="checkbox" class="toggle" />
                     </label>
 
                     <label class="setting-row">
                       <div>
-                        <div class="setting-title">Pornește minimizat în System Tray</div>
-                        <div class="setting-desc">Deschide aplicația direct în bara de sistem la lansare.</div>
+                        <div class="setting-title" data-i18n="general.startMin.title">Start minimized to System Tray</div>
+                        <div class="setting-desc" data-i18n="general.startMin.desc">Launch directly into the Windows tray without showing the window.</div>
                       </div>
                       <input id="opt-start-minimized" type="checkbox" class="toggle" />
                     </label>
 
                     <label class="setting-row">
                       <div>
-                        <div class="setting-title">Minimizează în System Tray la închidere (X)</div>
-                        <div class="setting-desc">Păstrează serviciile active în fundal pentru notificări instant.</div>
+                        <div class="setting-title" data-i18n="general.minTray.title">Minimize to System Tray on close (X)</div>
+                        <div class="setting-desc" data-i18n="general.minTray.desc">Keep services running in the background for instant notifications.</div>
                       </div>
                       <input id="opt-minimize-tray" type="checkbox" class="toggle" />
                     </label>
 
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title">Hibernare automată — Chat</div>
-                        <div class="setting-desc">Închide procesele WebView2 de chat inactive pentru a reduce RAM-ul.</div>
+                        <div class="setting-title" data-i18n="general.hibChat.title">Auto-Sleep — Chat</div>
+                        <div class="setting-desc" data-i18n="general.hibChat.desc">Closes inactive chat WebView2 processes to reduce RAM usage.</div>
                       </div>
                       <select id="opt-hibernate-mins" class="select-input">
-                        <option value="0">Dezactivat</option>
-                        <option value="10">După 10 minute</option>
-                        <option value="15">După 15 minute</option>
-                        <option value="30">După 30 minute</option>
-                        <option value="60">După 60 minute</option>
+                        <option value="0" data-i18n="hib.off">Disabled</option>
+                        <option value="10" data-i18n="hib.after10">After 10 minutes</option>
+                        <option value="15" data-i18n="hib.after15">After 15 minutes</option>
+                        <option value="30" data-i18n="hib.after30">After 30 minutes</option>
+                        <option value="60" data-i18n="hib.after60">After 60 minutes</option>
                       </select>
                     </div>
 
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title">Hibernare automată — Mail</div>
-                        <div class="setting-desc">Cronometru separat pentru Gmail, Yahoo și Outlook (eliberează ~500 MB când nu citești mailuri).</div>
+                        <div class="setting-title" data-i18n="general.hibMail.title">Auto-Sleep — Mail</div>
+                        <div class="setting-desc" data-i18n="general.hibMail.desc">Separate timer for Gmail, Yahoo, and Outlook (frees ~500 MB when you are not reading mail).</div>
                       </div>
                       <select id="opt-hibernate-mail-mins" class="select-input">
-                        <option value="0">La fel ca Chat</option>
-                        <option value="5">După 5 minute</option>
-                        <option value="10">După 10 minute</option>
-                        <option value="15">După 15 minute</option>
-                        <option value="30">După 30 minute</option>
-                        <option value="60">După 60 minute</option>
+                        <option value="0" data-i18n="hib.sameAsChat">Same as Chat</option>
+                        <option value="5" data-i18n="hib.after5">After 5 minutes</option>
+                        <option value="10" data-i18n="hib.after10">After 10 minutes</option>
+                        <option value="15" data-i18n="hib.after15">After 15 minutes</option>
+                        <option value="30" data-i18n="hib.after30">After 30 minutes</option>
+                        <option value="60" data-i18n="hib.after60">After 60 minutes</option>
                       </select>
                     </div>
 
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title">Folder descărcări</div>
-                        <div id="download-dir-display" class="setting-desc">Implicit Windows</div>
+                        <div class="setting-title" data-i18n="general.downloadDir.title">Downloads folder</div>
+                        <div id="download-dir-display" class="setting-desc" data-i18n="general.downloadDir.default">Windows default</div>
                       </div>
                       <div class="backup-controls">
-                        <button id="btn-pick-download-dir" class="btn-secondary btn-sm" type="button">Alege folder...</button>
-                        <button id="btn-reset-download-dir" class="btn-ghost btn-sm" type="button">Implicit Windows</button>
-                        <button id="btn-open-download-dir-settings" class="btn-secondary btn-sm" type="button">Deschide</button>
+                        <button id="btn-pick-download-dir" class="btn-secondary btn-sm" type="button" data-i18n="general.downloadDir.pick">Choose folder...</button>
+                        <button id="btn-reset-download-dir" class="btn-ghost btn-sm" type="button" data-i18n="general.downloadDir.reset">Windows default</button>
+                        <button id="btn-open-download-dir-settings" class="btn-secondary btn-sm" type="button" data-i18n="general.downloadDir.open">Open</button>
                       </div>
                     </div>
 
                     <div class="actions-bar actions-bar-split">
-                      <button id="btn-quit-general" class="btn-danger" type="button">Închidere completă CrisBox</button>
-                      <button id="btn-save-general" class="btn-primary" type="button">Salvează setările generale</button>
+                      <button id="btn-quit-general" class="btn-danger" type="button" data-i18n="general.quitBtn">Quit CrisBox completely</button>
+                      <button id="btn-save-general" class="btn-primary" type="button" data-i18n="general.saveBtn">Save general settings</button>
                     </div>
                   </div>
 
                   <div class="panel-section">
-                    <h3>Transfer &amp; Backup (Acasă ↔ Serviciu)</h3>
+                    <h3 data-i18n="general.sectionBackup">Transfer &amp; Backup (Home ↔ Work)</h3>
 
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title">Setări (<code>.json</code>)</div>
-                        <div class="setting-desc">Transferă lista de servicii, ordinea, aplicațiile custom, zoom, mute și CSS/JS (fără date de login).</div>
+                        <div class="setting-title" data-i18n-html="general.backupSettings.titleHtml">Settings (<code>.json</code>)</div>
+                        <div class="setting-desc" data-i18n="general.backupSettings.desc">Transfers service list, sidebar order, custom apps, zoom, mute, and CSS/JS (no credentials).</div>
                       </div>
                       <div class="backup-controls">
-                        <button id="btn-export-settings" class="btn-secondary btn-sm" type="button">Exportă setări</button>
-                        <button id="btn-import-settings" class="btn-secondary btn-sm" type="button">Importă setări</button>
+                        <button id="btn-export-settings" class="btn-secondary btn-sm" type="button" data-i18n="general.backupSettings.export">Export settings</button>
+                        <button id="btn-import-settings" class="btn-secondary btn-sm" type="button" data-i18n="general.backupSettings.import">Import settings</button>
                       </div>
                     </div>
 
                     <div class="setting-row setting-row-col">
                       <div class="setting-row-head">
                         <div>
-                          <div class="setting-title">Pachet complet cu sesiuni (<code>.crisbox</code>, criptat cu parolă)</div>
-                          <div class="setting-desc">Include setările + cookie-uri și sesiuni logate (AES-256-GCM). La import, CrisBox repornește automat.</div>
+                          <div class="setting-title" data-i18n-html="general.backupFull.titleHtml">Full package with sessions (<code>.crisbox</code>, password encrypted)</div>
+                          <div class="setting-desc" data-i18n="general.backupFull.desc">Includes settings + cookies and logged-in sessions (AES-256-GCM). CrisBox restarts automatically on import.</div>
                         </div>
                       </div>
                       <div class="backup-full-row">
@@ -258,41 +272,42 @@
                           type="password"
                           class="text-input"
                           autocomplete="off"
-                          placeholder="Parolă criptare (minim 8 caractere)"
+                          data-i18n-placeholder="general.backupFull.passPlaceholder"
+                          placeholder="Encryption passphrase (min 8 chars)"
                         />
-                        <button id="btn-export-full" class="btn-primary btn-sm" type="button">Export complet (.crisbox)</button>
-                        <button id="btn-import-full" class="btn-secondary btn-sm" type="button">Import complet (.crisbox)</button>
+                        <button id="btn-export-full" class="btn-primary btn-sm" type="button" data-i18n="general.backupFull.exportBtn">Full export (.crisbox)</button>
+                        <button id="btn-import-full" class="btn-secondary btn-sm" type="button" data-i18n="general.backupFull.importBtn">Full import (.crisbox)</button>
                       </div>
-                      <div class="info-banner">
-                        <strong>Atenție la folosirea simultană pe 2 PC-uri:</strong> Pentru Gmail, Outlook, Yahoo, Discord și Messenger transferul sesiunilor funcționează direct.
-                        Pentru WhatsApp, Telegram și Google Messages nu rula simultan aceeași sesiune clonată pe 2 PC-uri în același timp (poate deloga ambele PC-uri); dacă folosești ambele PC-uri simultan, importă doar setările (<code>.json</code>) și scanează codul QR pe al doilea PC.
+                      <div class="info-banner" data-i18n-html="general.backupFull.multiPcHtml">
+                        <strong>Using two PCs at the same time:</strong> Gmail, Outlook, Yahoo, Discord, and Messenger tolerate transferred sessions directly.
+                        For WhatsApp, Telegram, and Google Messages, do not run the exact same cloned session simultaneously on two PCs (it may sign out both); for simultaneous use, import settings only (<code>.json</code>) and scan the QR code on the second PC.
                       </div>
                     </div>
                   </div>
 
                   <div class="panel-section">
-                    <h3>Stocare &amp; Cache</h3>
+                    <h3 data-i18n="general.sectionStorage">Storage &amp; Cache</h3>
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title">Spațiu utilizat pe disc</div>
-                        <div id="storage-summary" class="setting-desc">Se calculează spațiul ocupat de profil și cache...</div>
+                        <div class="setting-title" data-i18n="general.storage.title">Disk space used</div>
+                        <div id="storage-summary" class="setting-desc" data-i18n="general.storage.calculating">Calculating profile and cache disk usage...</div>
                       </div>
                       <div class="backup-controls">
-                        <button id="btn-clear-global-cache" class="btn-secondary btn-sm" type="button">Curăță cache global (păstrează login-urile)</button>
-                        <button id="btn-clean-legacy-backups" class="btn-danger btn-sm hidden" type="button">Șterge backup vechi RustBox</button>
+                        <button id="btn-clear-global-cache" class="btn-secondary btn-sm" type="button" data-i18n="general.storage.clearCache">Clear global cache (keep logins)</button>
+                        <button id="btn-clean-legacy-backups" class="btn-danger btn-sm hidden" type="button" data-i18n="general.storage.cleanLegacy">Delete old RustBox backup</button>
                       </div>
                     </div>
                   </div>
 
                   <div class="panel-section">
-                    <h3>Scurtături de tastatură</h3>
+                    <h3 data-i18n="general.sectionShortcuts">Keyboard Shortcuts</h3>
                     <div class="shortcuts-grid">
-                      <div><kbd>Ctrl</kbd> + <kbd>1..9</kbd></div><span>Comută rapid între serviciile active</span>
-                      <div><kbd>Ctrl</kbd> + <kbd>R</kbd> / <kbd>F5</kbd></div><span>Reîncarcă serviciul activ</span>
-                      <div><kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>-</kbd></div><span>Mărește / Micșorează zoom-ul</span>
-                      <div><kbd>Ctrl</kbd> + <kbd>0</kbd></div><span>Resetează zoom-ul la 100%</span>
-                      <div><kbd>Ctrl</kbd> + <kbd>,</kbd></div><span>Deschide / Închide setările</span>
-                      <div><kbd>Click dreapta</kbd></div><span>Meniu rapid pe orice serviciu din sidebar</span>
+                      <div><kbd>Ctrl</kbd> + <kbd>1..9</kbd></div><span data-i18n="shortcut.switch">Quickly switch between enabled services</span>
+                      <div><kbd>Ctrl</kbd> + <kbd>R</kbd> / <kbd>F5</kbd></div><span data-i18n="shortcut.reload">Reload active service</span>
+                      <div><kbd>Ctrl</kbd> + <kbd>+</kbd> / <kbd>-</kbd></div><span data-i18n="shortcut.zoom">Zoom in / Zoom out</span>
+                      <div><kbd>Ctrl</kbd> + <kbd>0</kbd></div><span data-i18n="shortcut.zoomReset">Reset zoom to 100%</span>
+                      <div><kbd>Ctrl</kbd> + <kbd>,</kbd></div><span data-i18n="shortcut.settings">Open / Close settings</span>
+                      <div><kbd data-i18n="shortcut.rightClick">Right-click</kbd></div><span data-i18n="shortcut.contextMenu">Quick context menu on any sidebar service</span>
                     </div>
                   </div>
                 </div>
@@ -300,26 +315,28 @@
                 <!-- TAB 2: SERVICII -->
                 <div id="tab-services" class="tab-pane">
                   <div class="panel-section">
-                    <h3>+ Adaugă serviciu custom</h3>
+                    <h3 data-i18n="services.addTitle">+ Add custom service</h3>
                     <div class="custom-service-form">
                       <input
                         id="custom-svc-name-input"
                         type="text"
                         class="text-input"
                         maxlength="40"
-                        placeholder="Nume (ex: Gmail Secundar, Proton Mail, Slack)"
+                        data-i18n-placeholder="services.namePlaceholder"
+                        placeholder="Name (e.g. Second Gmail, Proton Mail, Slack)"
                       />
                       <input
                         id="custom-svc-url-input"
                         type="text"
                         class="text-input custom-url-input"
-                        placeholder="URL (ex: https://mail.google.com/mail/u/1/)"
+                        data-i18n-placeholder="services.urlPlaceholder"
+                        placeholder="URL (e.g. https://mail.google.com/mail/u/1/)"
                       />
                       <select id="custom-svc-cat-input" class="select-input">
                         <option value="chat">Chat</option>
                         <option value="mail">Mail</option>
                       </select>
-                      <button id="btn-add-custom-service" class="btn-primary btn-sm" type="button">Adaugă</button>
+                      <button id="btn-add-custom-service" class="btn-primary btn-sm" type="button" data-i18n="services.addBtn">Add</button>
                     </div>
                   </div>
                   <div id="services-cards" class="services-cards"></div>
@@ -334,52 +351,54 @@
                   <div class="panel-section">
                     <label class="setting-row">
                       <div>
-                        <div class="setting-title">Activează Custom CSS / JS pentru <strong id="custom-svc-name"></strong></div>
-                        <div class="setting-desc">Scripturile se injectează automat la fiecare încărcare a acestui serviciu.</div>
+                        <div class="setting-title"><span data-i18n="custom.enablePrefix">Enable Custom CSS / JS for </span><strong id="custom-svc-name"></strong></div>
+                        <div class="setting-desc" data-i18n="custom.enableDesc">Scripts are automatically injected every time this service loads.</div>
                       </div>
                       <input id="custom-enabled" type="checkbox" class="toggle" />
                     </label>
 
                     <div id="cleanup-preset-row" class="setting-row hidden">
                       <div>
-                        <div id="cleanup-preset-title" class="setting-title">Curățare automată UI</div>
+                        <div id="cleanup-preset-title" class="setting-title" data-i18n="custom.cleanupTitle">Automatic UI cleanup</div>
                         <div id="cleanup-preset-desc" class="setting-desc"></div>
                       </div>
                       <div class="preset-controls">
-                        <button id="btn-view-preset" class="btn-secondary btn-sm" type="button">Copiază preset în CSS</button>
+                        <button id="btn-view-preset" class="btn-secondary btn-sm" type="button" data-i18n="custom.copyPreset">Copy preset into CSS</button>
                         <input id="custom-cleanup-preset" type="checkbox" class="toggle" />
                       </div>
                     </div>
 
                     <div class="editor-group">
                       <div class="editor-label-row">
-                        <label for="custom-css-input">Custom CSS</label>
-                        <span class="hint">Aplicarea live actualizează imediat pagina fără reload</span>
+                        <label for="custom-css-input" data-i18n="custom.cssLabel">Custom CSS</label>
+                        <span class="hint" data-i18n="custom.cssHint">Live apply updates the page immediately without reloading</span>
                       </div>
                       <textarea
                         id="custom-css-input"
                         class="code-editor"
                         spellcheck="false"
-                        placeholder="/* Ex: ascunde elemente sau schimbă fontul/culorile */"
+                        data-i18n-placeholder="custom.cssPlaceholder"
+                        placeholder="/* e.g. hide elements or tweak fonts/colors */"
                       ></textarea>
                     </div>
 
                     <div class="editor-group">
                       <div class="editor-label-row">
-                        <label for="custom-js-input">Custom JavaScript</label>
-                        <span class="hint">Rulează la DOMContentLoaded (necesită reîncărcare)</span>
+                        <label for="custom-js-input" data-i18n="custom.jsLabel">Custom JavaScript</label>
+                        <span class="hint" data-i18n="custom.jsHint">Runs at DOMContentLoaded (requires reload)</span>
                       </div>
                       <textarea
                         id="custom-js-input"
                         class="code-editor"
                         spellcheck="false"
-                        placeholder="// Ex: console.log('CrisBox custom JS activ');"
+                        data-i18n-placeholder="custom.jsPlaceholder"
+                        placeholder="// e.g. console.log('CrisBox custom JS active');"
                       ></textarea>
                     </div>
 
                     <div class="actions-bar">
-                      <button id="btn-apply-css-live" class="btn-secondary" type="button">Aplică CSS live</button>
-                      <button id="btn-save-custom-reload" class="btn-primary" type="button">Salvează &amp; Reîncarcă</button>
+                      <button id="btn-apply-css-live" class="btn-secondary" type="button" data-i18n="custom.applyLive">Apply CSS live</button>
+                      <button id="btn-save-custom-reload" class="btn-primary" type="button" data-i18n="custom.saveReload">Save &amp; Reload</button>
                     </div>
                   </div>
                 </div>

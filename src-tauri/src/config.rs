@@ -11,6 +11,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_language() -> String {
+    "auto".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WindowState {
     pub x: i32,
@@ -53,6 +57,8 @@ pub struct AppConfig {
     pub minimize_to_tray: bool,
     pub start_minimized_to_tray: bool,
     pub autostart_enabled: bool,
+    #[serde(default = "default_language")]
+    pub language: String,
     #[serde(default)]
     pub download_dir: Option<String>,
     #[serde(default)]
@@ -90,6 +96,7 @@ impl Default for AppConfig {
             minimize_to_tray: true,
             start_minimized_to_tray: false,
             autostart_enabled: false,
+            language: "auto".to_string(),
             download_dir: None,
             window_state: None,
             services,
@@ -126,6 +133,11 @@ impl AppConfig {
                 .map(|u| (u.scheme() == "http" || u.scheme() == "https") && u.host_str().is_some())
                 .unwrap_or(false)
         });
+        self.language = match self.language.trim().to_ascii_lowercase().as_str() {
+            "en" => "en".to_string(),
+            "ro" => "ro".to_string(),
+            _ => "auto".to_string(),
+        };
         self.download_dir = self
             .download_dir
             .as_deref()
@@ -457,5 +469,23 @@ mod tests {
         assert_eq!(migrated.services[0].id, "messenger");
         assert!(new_path.exists());
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn normalizes_language_setting() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.language, "auto");
+
+        cfg.language = " EN ".to_string();
+        cfg.normalize();
+        assert_eq!(cfg.language, "en");
+
+        cfg.language = "Ro".to_string();
+        cfg.normalize();
+        assert_eq!(cfg.language, "ro");
+
+        cfg.language = "fr".to_string();
+        cfg.normalize();
+        assert_eq!(cfg.language, "auto");
     }
 }
