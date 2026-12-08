@@ -37,6 +37,7 @@ const elTopbarIcon = document.getElementById('topbar-icon')!;
 const elTopbarName = document.getElementById('topbar-name')!;
 const elTopbarStatus = document.getElementById('topbar-status')!;
 const elTopbarMutedPill = document.getElementById('topbar-muted-pill')!;
+const elTopbarOfflinePill = document.getElementById('topbar-offline-pill')!;
 const elTopbarDownload = document.getElementById('topbar-download')!;
 const elBtnTopbarDownloadOpen = document.getElementById('btn-topbar-download-open') as HTMLButtonElement;
 const elTopbarDownloadText = document.getElementById('topbar-download-text')!;
@@ -692,7 +693,9 @@ function updateTopbarDownload(ev: DownloadUpdatedEvent) {
 function selectTab(tab: 'general' | 'services' | 'custom') {
   currentTab = tab;
   document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tab);
+    const isActive = btn.dataset.tab === tab;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
   });
   document.getElementById('tab-general')!.classList.toggle('active', tab === 'general');
   document.getElementById('tab-services')!.classList.toggle('active', tab === 'services');
@@ -1188,6 +1191,13 @@ function bindEvents() {
 }
 
 async function init() {
+  const syncOnlineStatus = () => {
+    elTopbarOfflinePill.classList.toggle('hidden', navigator.onLine);
+  };
+  window.addEventListener('online', syncOnlineStatus);
+  window.addEventListener('offline', syncOnlineStatus);
+  syncOnlineStatus();
+
   applyUiLocale('auto');
   bindEvents();
   await listen<ShellSnapshot>('crisbox://state-changed', (event) => {

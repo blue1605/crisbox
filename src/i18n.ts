@@ -19,6 +19,7 @@ const en = {
   'topbar.status.active': 'Active',
   'topbar.status.sleeping': 'Sleep',
   'topbar.pill.muted': 'Muted',
+  'topbar.pill.offline': 'Offline',
   'topbar.sleepBtn.sleep': 'Sleep',
   'topbar.sleepBtn.wake': 'Wake',
   'topbar.dl.hideTitle': 'Hide',
@@ -238,6 +239,7 @@ const ro: Record<I18nKey, string> = {
   'topbar.status.active': 'Activ',
   'topbar.status.sleeping': 'Sleep',
   'topbar.pill.muted': 'Mut',
+  'topbar.pill.offline': 'Fără internet',
   'topbar.sleepBtn.sleep': 'Sleep',
   'topbar.sleepBtn.wake': 'Trezește',
   'topbar.dl.hideTitle': 'Ascunde',
@@ -481,6 +483,10 @@ export function t(key: I18nKey, params?: Record<string, string | number>): strin
     }
   }
   return text;
+}
+
+export function getDictionaryKeys(locale: SupportedLocale): I18nKey[] {
+  return Object.keys(DICTIONARIES[locale]) as I18nKey[];
 }
 
 export function applyStaticTranslations() {

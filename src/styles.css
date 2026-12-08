@@ -282,6 +282,10 @@ body {
   font-weight: 600;
   font-size: 13px;
   color: var(--text-primary);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-pill {
@@ -308,6 +312,12 @@ body {
   background: rgba(239, 68, 68, 0.15);
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.3);
+}
+
+.status-offline {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.35);
 }
 
 .topbar-actions {
@@ -1080,4 +1090,32 @@ code {
 .toast-action-btn:hover {
   background: rgba(249, 115, 22, 0.28);
   color: #ffffff;
+}
+
+.svc-btn:focus-visible,
+.sidebar-action-btn:focus-visible,
+.top-btn:focus-visible,
+.zoom-label:focus-visible,
+.tab-btn:focus-visible,
+.toggle:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-ghost:focus-visible,
+.btn-danger:focus-visible,
+.pill-btn:focus-visible,
+.topbar-download-main:focus-visible,
+.topbar-download-close:focus-visible,
+.toast-action-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

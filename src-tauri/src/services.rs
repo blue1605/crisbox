@@ -558,6 +558,9 @@ pub fn unwrap_external_url(url: &Url) -> String {
 /// Allows only safe external URI schemes to be handed off to the OS shell opener.
 /// Blocks `file:`, `javascript:`, `ms-msdt:`, `search-ms:`, `smb:`, `cmd:`, etc.
 pub fn is_safe_external_url(raw: &str) -> bool {
+    if raw.is_empty() || raw.len() > 4096 || raw.chars().any(char::is_control) {
+        return false;
+    }
     let Ok(parsed) = Url::parse(raw) else {
         return false;
     };
@@ -773,6 +776,8 @@ mod tests {
         assert!(!is_safe_external_url("smb://evil/share"));
         assert!(!is_safe_external_url("data:text/html,<script>alert(1)</script>"));
         assert!(!is_safe_external_url("not a valid url"));
+        assert!(!is_safe_external_url("https://example.com/\0evil"));
+        assert!(!is_safe_external_url(&format!("https://example.com/{}", "a".repeat(4100))));
 
         let fb_js = Url::parse("https://l.facebook.com/l.php?u=javascript:alert(1)").unwrap();
         assert_eq!(

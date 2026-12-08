@@ -28,6 +28,7 @@ pbkdf2 = { version = "0.12", features = ["simple"] }
 hmac = "0.12"
 sha2 = "0.10"
 rand = "0.8"
+zeroize = "1"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"

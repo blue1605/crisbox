@@ -53,7 +53,10 @@ fn append_diagnostic_log(app: &AppHandle, line: &str) {
     };
     let _ = std::fs::create_dir_all(&local_data);
     let log_path = local_data.join("diagnostics.log");
-    if let Ok(meta) = std::fs::metadata(&log_path) {
+    if let Ok(meta) = std::fs::symlink_metadata(&log_path) {
+        if meta.file_type().is_symlink() {
+            return;
+        }
         if meta.len() > 262_144 {
             let _ = std::fs::remove_file(&log_path);
         }

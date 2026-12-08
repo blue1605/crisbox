@@ -7,6 +7,38 @@ use tauri::{AppHandle, Manager};
 use crate::webview_manager;
 
 static RECENT_TOASTS: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+static SERVICE_RATE_WINDOW: OnceLock<Mutex<HashMap<String, Vec<Instant>>>> = OnceLock::new();
+
+const MAX_TOAST_MAP_ENTRIES: usize = 64;
+const MAX_TOASTS_PER_SERVICE_WINDOW: usize = 5;
+
+fn sanitize_toast_text(raw: &str, max_chars: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() <= max_chars {
+        collapsed
+    } else {
+        let mut truncated: String = collapsed.chars().take(max_chars.saturating_sub(1)).collect();
+        truncated.push('…');
+        truncated
+    }
+}
+
+fn check_service_rate_limit(service_id: &str) -> bool {
+    let lock = SERVICE_RATE_WINDOW.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = lock.lock().expect("SERVICE_RATE_WINDOW mutex poisoned");
+    let now = Instant::now();
+    let entries = guard.entry(service_id.to_string()).or_default();
+    entries.retain(|ts| now.duration_since(*ts) < Duration::from_secs(5));
+    if entries.len() >= MAX_TOASTS_PER_SERVICE_WINDOW {
+        return false;
+    }
+    entries.push(now);
+    true
+}
 
 fn should_dedup(key: &str) -> bool {
     let map = RECENT_TOASTS.get_or_init(|| Mutex::new(HashMap::new()));
@@ -17,6 +49,9 @@ fn should_dedup(key: &str) -> bool {
         if now.duration_since(*prev) < Duration::from_millis(1500) {
             return true;
         }
+    }
+    if guard.len() >= MAX_TOAST_MAP_ENTRIES {
+        guard.clear();
     }
     guard.insert(key.to_string(), now);
     false
@@ -29,8 +64,11 @@ pub fn show_service_notification(
     title: &str,
     body: &str,
 ) {
-    let dedup_key = format!("{service_id}|{title}|{body}");
-    if should_dedup(&dedup_key) {
+    let clean_title = sanitize_toast_text(title, 120);
+    let clean_body = sanitize_toast_text(body, 300);
+    let clean_name = sanitize_toast_text(service_name, 60);
+    let dedup_key = format!("{service_id}|{clean_title}|{clean_body}");
+    if should_dedup(&dedup_key) || !check_service_rate_limit(service_id) {
         return;
     }
 
@@ -38,17 +76,17 @@ pub fn show_service_notification(
     {
         use tauri_winrt_notification::Toast;
 
-        let display_title = if title.trim().is_empty() {
-            service_name.to_string()
-        } else if title
+        let display_title = if clean_title.is_empty() {
+            clean_name
+        } else if clean_title
             .to_ascii_lowercase()
-            .contains(&service_name.to_ascii_lowercase())
+            .contains(&clean_name.to_ascii_lowercase())
         {
-            title.trim().to_string()
+            clean_title
         } else {
-            format!("{service_name} — {}", title.trim())
+            format!("{clean_name} — {clean_title}")
         };
-        let display_body = body.trim().to_string();
+        let display_body = clean_body;
 
         let app_handle = app.clone();
         let target_service = service_id.to_string();
@@ -98,5 +136,30 @@ pub fn show_service_notification(
     #[cfg(not(windows))]
     {
         let _ = (app, service_id, service_name, title, body);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitizes_and_bounds_toast_text() {
+        assert_eq!(
+            sanitize_toast_text("  Hello\0\r\n\tWorld  ", 50),
+            "Hello World"
+        );
+        let long = "a".repeat(200);
+        let out = sanitize_toast_text(&long, 20);
+        assert_eq!(out.chars().count(), 20);
+        assert!(out.ends_with('…'));
+    }
+
+    #[test]
+    fn rate_limits_flooding_per_service() {
+        for _ in 0..MAX_TOASTS_PER_SERVICE_WINDOW {
+            assert!(check_service_rate_limit("test-spam-svc"));
+        }
+        assert!(!check_service_rate_limit("test-spam-svc"));
     }
 }

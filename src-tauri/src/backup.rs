@@ -10,6 +10,7 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use tauri::{AppHandle, Manager};
+use zeroize::Zeroize;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -23,6 +24,10 @@ const SALT_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 const HEADER_LEN: usize = 8 + 4 + SALT_LEN + NONCE_LEN;
 const MIN_PASSPHRASE_CHARS: usize = 8;
+const MAX_BACKUP_FILE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_ZIP_ENTRIES: usize = 10_000;
+const MAX_ZIP_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 
 const PROFILE_SESSION_DIRS: &[&str] = &["Local Storage", "IndexedDB", "WebStorage", "File System"];
 
@@ -121,6 +126,7 @@ pub fn encrypt_crisbox_blob(plaintext: &[u8], passphrase: &str) -> Result<Vec<u8
 
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| format!("Eroare la inițializarea cheii AES: {e}"))?;
+    key.zeroize();
     let ciphertext = cipher
         .encrypt(
             Nonce::from_slice(&nonce_bytes),
@@ -163,6 +169,7 @@ pub fn decrypt_crisbox_blob(blob: &[u8], passphrase: &str) -> Result<Vec<u8>, St
 
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| format!("Eroare la inițializarea cheii AES: {e}"))?;
+    key.zeroize();
     cipher
         .decrypt(
             Nonce::from_slice(nonce_bytes),
@@ -317,6 +324,41 @@ fn sanitize_zip_rel_path(name: &str) -> Result<PathBuf, String> {
     Ok(out)
 }
 
+fn is_allowed_profile_zip_path(raw_name: &str) -> bool {
+    let Some(rest) = raw_name.strip_prefix("profile/") else {
+        return false;
+    };
+    let Some(top_dir) = rest.split('/').next() else {
+        return false;
+    };
+    PROFILE_SESSION_DIRS.contains(&top_dir)
+}
+
+fn read_zip_entry_bounded<R: Read>(
+    entry: R,
+    raw_name: &str,
+    max_entry_bytes: u64,
+    total_extracted: &mut u64,
+    max_total_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    entry
+        .take(max_entry_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Eroare la extragerea `{raw_name}`: {e}"))?;
+    if (buf.len() as u64) > max_entry_bytes {
+        return Err(format!(
+            "Fișierul `{raw_name}` depășește limita maximă permisă ({max_entry_bytes} bytes)."
+        ));
+    }
+    let next_total = total_extracted.saturating_add(buf.len() as u64);
+    if next_total > max_total_bytes {
+        return Err("Arhiva .crisbox depășește limita totală de dezarhivare.".to_string());
+    }
+    *total_extracted = next_total;
+    Ok(buf)
+}
+
 pub fn stage_zip_bundle_to_dir(zip_bytes: &[u8], staging_dir: &Path) -> Result<(usize, usize), String> {
     if staging_dir.exists() {
         fs::remove_dir_all(staging_dir)
@@ -328,11 +370,16 @@ pub fn stage_zip_bundle_to_dir(zip_bytes: &[u8], staging_dir: &Path) -> Result<(
     let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
         .map_err(|e| format!("Arhivă .crisbox coruptă după decriptare: {e}"))?;
 
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err("Arhiva .crisbox conține prea multe fișiere.".to_string());
+    }
+
     let mut parsed_cfg: Option<AppConfig> = None;
     let mut parsed_cookies: Option<Vec<ExportedCookie>> = None;
+    let mut total_extracted: u64 = 0;
 
     for i in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(i)
             .map_err(|e| format!("Eroare la citirea intrării ZIP #{i}: {e}"))?;
         if entry.is_dir() {
@@ -344,18 +391,24 @@ pub fn stage_zip_bundle_to_dir(zip_bytes: &[u8], staging_dir: &Path) -> Result<(
             .replace('\\', "/");
         let safe_rel = sanitize_zip_rel_path(&raw_name)?;
 
-        let mut buf = Vec::new();
-        entry
-            .read_to_end(&mut buf)
-            .map_err(|e| format!("Eroare la extragerea `{raw_name}`: {e}"))?;
+        let buf = read_zip_entry_bounded(
+            entry,
+            &raw_name,
+            MAX_ZIP_ENTRY_BYTES,
+            &mut total_extracted,
+            MAX_ZIP_TOTAL_BYTES,
+        )?;
 
         if raw_name == "config.json" {
             let mut cfg: AppConfig = serde_json::from_slice(&buf)
                 .map_err(|e| format!("config.json invalid în backup: {e}"))?;
             cfg.normalize();
             cfg.window_state = None;
+            cfg.download_dir = None;
+            let normalized_bytes = serde_json::to_vec_pretty(&cfg)
+                .map_err(|e| format!("Eroare la normalizarea config.json din backup: {e}"))?;
             parsed_cfg = Some(cfg);
-            fs::write(staging_dir.join("config.json"), &buf)
+            fs::write(staging_dir.join("config.json"), &normalized_bytes)
                 .map_err(|e| format!("Eroare la scrierea config.json în staging: {e}"))?;
         } else if raw_name == "cookies.json" {
             let cookies: Vec<ExportedCookie> = serde_json::from_slice(&buf)
@@ -364,6 +417,11 @@ pub fn stage_zip_bundle_to_dir(zip_bytes: &[u8], staging_dir: &Path) -> Result<(
             fs::write(staging_dir.join("cookies.json"), &buf)
                 .map_err(|e| format!("Eroare la scrierea cookies.json în staging: {e}"))?;
         } else if raw_name.starts_with("profile/") {
+            if !is_allowed_profile_zip_path(&raw_name) {
+                return Err(format!(
+                    "Subdirector nepermis în arhiva de profil: {raw_name}"
+                ));
+            }
             let dest = staging_dir.join(&safe_rel);
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent)
@@ -413,6 +471,11 @@ pub fn stage_encrypted_import_from_file(
     src_path: &Path,
     passphrase: &str,
 ) -> Result<BackupImportResult, String> {
+    let meta = fs::metadata(src_path)
+        .map_err(|e| format!("Nu pot accesa fișierul de backup: {e}"))?;
+    if meta.len() > MAX_BACKUP_FILE_BYTES {
+        return Err("Fișierul de backup depășește dimensiunea maximă permisă (512 MB).".to_string());
+    }
     let encrypted = fs::read(src_path)
         .map_err(|e| format!("Nu pot citi fișierul de backup: {e}"))?;
     let zip_bytes = decrypt_crisbox_blob(&encrypted, passphrase)?;
@@ -730,5 +793,78 @@ mod tests {
         assert!(sanitize_zip_rel_path("/etc/passwd").is_err());
         assert!(sanitize_zip_rel_path("C:/evil").is_err());
         assert!(sanitize_zip_rel_path("profile/Local Storage/leveldb/000003.ldb").is_ok());
+    }
+
+    #[test]
+    fn rejects_disallowed_profile_subdirs_and_normalizes_staged_config() {
+        let temp_root = std::env::temp_dir().join("crisbox_test_zip_allowlist");
+        let _ = fs::remove_dir_all(&temp_root);
+        fs::create_dir_all(&temp_root).unwrap();
+
+        let mut cfg = AppConfig::default();
+        cfg.services.push(crate::config::ServiceConfig {
+            id: "custom-xss".to_string(),
+            name: "Bad".to_string(),
+            url: "javascript:alert(1)".to_string(),
+            category: crate::services::ServiceCategory::Chat,
+            is_custom: true,
+            enabled: true,
+            muted: false,
+            zoom: 1.0,
+            prevent_hibernate: false,
+            auto_load_on_start: false,
+            cleanup_preset_enabled: false,
+            custom_code_enabled: false,
+            custom_css: String::new(),
+            custom_js: String::new(),
+            user_agent: None,
+        });
+
+        let cursor = Cursor::new(Vec::new());
+        let mut zip = ZipWriter::new(cursor);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("config.json", opts).unwrap();
+        zip.write_all(&serde_json::to_vec(&cfg).unwrap()).unwrap();
+        zip.start_file("cookies.json", opts).unwrap();
+        zip.write_all(b"[]").unwrap();
+        zip.start_file("profile/Extensions/evil.js", opts).unwrap();
+        zip.write_all(b"evil").unwrap();
+        let bad_zip = zip.finish().unwrap().into_inner();
+
+        let staging_bad = temp_root.join("staging_bad");
+        assert!(stage_zip_bundle_to_dir(&bad_zip, &staging_bad).is_err());
+
+        // Now valid profile subdir only, verifying staged config.json is normalized
+        let cursor2 = Cursor::new(Vec::new());
+        let mut zip2 = ZipWriter::new(cursor2);
+        zip2.start_file("config.json", opts).unwrap();
+        zip2.write_all(&serde_json::to_vec(&cfg).unwrap()).unwrap();
+        zip2.start_file("cookies.json", opts).unwrap();
+        zip2.write_all(b"[]").unwrap();
+        zip2.start_file("profile/IndexedDB/ok.ldb", opts).unwrap();
+        zip2.write_all(b"ok").unwrap();
+        let ok_zip = zip2.finish().unwrap().into_inner();
+
+        let staging_ok = temp_root.join("staging_ok");
+        stage_zip_bundle_to_dir(&ok_zip, &staging_ok).unwrap();
+        let staged_cfg = config::load_config_from_path(&staging_ok.join("config.json"));
+        assert!(staged_cfg.service("custom-xss").is_none());
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[test]
+    fn rejects_oversized_zip_entry() {
+        let data = vec![b'A'; 128];
+        let mut total = 0u64;
+        assert!(read_zip_entry_bounded(Cursor::new(&data), "big.bin", 64, &mut total, 1024).is_err());
+
+        let mut total2 = 900u64;
+        assert!(read_zip_entry_bounded(Cursor::new(&data), "ok.bin", 256, &mut total2, 950).is_err());
+
+        let mut total3 = 0u64;
+        let out = read_zip_entry_bounded(Cursor::new(&data), "ok.bin", 256, &mut total3, 1024).unwrap();
+        assert_eq!(out.len(), 128);
+        assert_eq!(total3, 128);
     }
 }
