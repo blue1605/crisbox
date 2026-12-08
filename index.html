@@ -171,7 +171,7 @@
 
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title" data-i18n="general.lang.title">Interface language</div>
+                        <label class="setting-title" for="opt-language" data-i18n="general.lang.title">Interface language</label>
                         <div class="setting-desc" data-i18n="general.lang.desc">Automatically follows your Windows display language, or choose a specific language.</div>
                       </div>
                       <select id="opt-language" class="select-input">
@@ -207,7 +207,7 @@
 
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title" data-i18n="general.hibChat.title">Auto-Sleep — Chat</div>
+                        <label class="setting-title" for="opt-hibernate-mins" data-i18n="general.hibChat.title">Auto-Sleep — Chat</label>
                         <div class="setting-desc" data-i18n="general.hibChat.desc">Closes inactive chat WebView2 processes to reduce RAM usage.</div>
                       </div>
                       <select id="opt-hibernate-mins" class="select-input">
@@ -221,7 +221,7 @@
 
                     <div class="setting-row">
                       <div>
-                        <div class="setting-title" data-i18n="general.hibMail.title">Auto-Sleep — Mail</div>
+                        <label class="setting-title" for="opt-hibernate-mail-mins" data-i18n="general.hibMail.title">Auto-Sleep — Mail</label>
                         <div class="setting-desc" data-i18n="general.hibMail.desc">Separate timer for Gmail, Yahoo, and Outlook (frees ~500 MB when you are not reading mail).</div>
                       </div>
                       <select id="opt-hibernate-mail-mins" class="select-input">
@@ -279,6 +279,8 @@
                           type="password"
                           class="text-input"
                           autocomplete="off"
+                          aria-label="Encryption passphrase (min 8 chars)"
+                          data-i18n-aria="general.backupFull.passPlaceholder"
                           data-i18n-placeholder="general.backupFull.passPlaceholder"
                           placeholder="Encryption passphrase (min 8 chars)"
                         />
@@ -329,6 +331,8 @@
                         type="text"
                         class="text-input"
                         maxlength="40"
+                        aria-label="Name (e.g. Second Gmail, Proton Mail, Slack)"
+                        data-i18n-aria="services.namePlaceholder"
                         data-i18n-placeholder="services.namePlaceholder"
                         placeholder="Name (e.g. Second Gmail, Proton Mail, Slack)"
                       />
@@ -336,10 +340,17 @@
                         id="custom-svc-url-input"
                         type="text"
                         class="text-input custom-url-input"
+                        aria-label="URL (e.g. https://mail.google.com/mail/u/1/)"
+                        data-i18n-aria="services.urlPlaceholder"
                         data-i18n-placeholder="services.urlPlaceholder"
                         placeholder="URL (e.g. https://mail.google.com/mail/u/1/)"
                       />
-                      <select id="custom-svc-cat-input" class="select-input">
+                      <select
+                        id="custom-svc-cat-input"
+                        class="select-input"
+                        aria-label="Service category"
+                        data-i18n-aria="services.catAria"
+                      >
                         <option value="chat">Chat</option>
                         <option value="mail">Mail</option>
                       </select>
@@ -366,7 +377,7 @@
 
                     <div id="cleanup-preset-row" class="setting-row hidden">
                       <div>
-                        <div id="cleanup-preset-title" class="setting-title" data-i18n="custom.cleanupTitle">Automatic UI cleanup</div>
+                        <label id="cleanup-preset-title" class="setting-title" for="custom-cleanup-preset" data-i18n="custom.cleanupTitle">Automatic UI cleanup</label>
                         <div id="cleanup-preset-desc" class="setting-desc"></div>
                       </div>
                       <div class="preset-controls">

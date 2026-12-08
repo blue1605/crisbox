@@ -1478,12 +1478,15 @@ pub async fn clear_service_cache(
                 if let Some(host) = parsed_home.host_str() {
                     let host_l = host.to_ascii_lowercase();
                     let idb_root = shared_dir.join("EBWebView").join("Default").join("IndexedDB");
-                    for suffix in ["leveldb", "blob"] {
-                        let dir = idb_root.join(format!("https_{host_l}_0.indexeddb.{suffix}"));
-                        if dir.exists() {
-                            let _ = std::fs::remove_dir_all(&dir);
+                    let _ = tokio::task::spawn_blocking(move || {
+                        for suffix in ["leveldb", "blob"] {
+                            let dir = idb_root.join(format!("https_{host_l}_0.indexeddb.{suffix}"));
+                            if dir.exists() {
+                                let _ = std::fs::remove_dir_all(&dir);
+                            }
                         }
-                    }
+                    })
+                    .await;
                 }
             }
         }

@@ -53,12 +53,18 @@ if (!currentPath.split(path.delimiter).some((p) => p.toLowerCase() === cargoBin.
   env[pathKey] = currentPath ? `${cargoBin}${path.delimiter}${currentPath}` : cargoBin;
 }
 
-const args = ['tauri', 'build', ...process.argv.slice(2)];
-const res = spawnSync('npx', args, {
+const tauriCliPath = path.join(projectRoot, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+if (!fs.existsSync(tauriCliPath)) {
+  console.error(`Tauri CLI entry point not found: ${tauriCliPath}`);
+  process.exit(1);
+}
+
+const args = [tauriCliPath, 'build', ...process.argv.slice(2)];
+const res = spawnSync(process.execPath, args, {
   cwd: projectRoot,
   env,
   stdio: 'inherit',
-  shell: true,
+  shell: false,
 });
 
 if (res.error) {

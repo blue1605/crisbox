@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 *(Targeted for `0.1.1`)*
 
+### Added
+- **Offline status pill** (`#topbar-offline-pill`) in the top bar that alerts users when Windows reports loss of network connectivity (`offline` / `online` events).
+- Frontend Vitest unit test suites (`src/i18n.test.ts` and `src/icons.test.ts`) verifying EN/RO translation key parity and SVG icon rendering.
+- GitHub Actions CI (`ci.yml`), CodeQL static analysis (`codeql.yml`), `deny.toml` license/advisory policy, and Gitleaks secret scanning, with all GitHub Actions pinned to full 40-character commit SHAs.
+
+### Changed
+- Improved keyboard and screen-reader accessibility: visible `:focus-visible` focus rings across buttons/inputs/services, `@media (prefers-reduced-motion: reduce)` support, and explicit `<label for="...">` / `aria-label` associations across Settings and Custom Service inputs.
+- Moved per-service `IndexedDB` directory cleanup onto `tokio::task::spawn_blocking` so async `clear_service_cache` never blocks the Tokio runtime.
+- Updated `scripts/build-clean-kit.mjs` to invoke `@tauri-apps/cli` directly via `process.execPath` (`shell: false`) instead of `npx` over `PATH`.
+
+### Security
+- Updated `serde_json` to `1.0.157` (resolving advisory for deep JSON recursion/stack consumption) and cleared sensitive AES key buffers from memory using `zeroize`.
+- Enforced strict Zip-Bomb size/entry bounds, path-traversal checks, and profile allowlisting during encrypted backup import (`backup.rs`).
+- Added toast notification sanitization/rate-limiting (`notifications.rs`), strict `https:`/`http:` URL validation for custom services (`services.rs`), and symlink rejection checks (`webview_manager.rs`).
+
 ### Fixed
 - Kept Microsoft Outlook unauthenticated landing and sign-in redirects (`www.microsoft.com/*/outlook|signin|login|auth`, `go.microsoft.com/fwlink*`, `m365.cloud.microsoft`, `oauth.live.com`, `signup.live.com`) inside the CrisBox Outlook webview instead of opening the external browser.
 - Navigated Outlook `target="_blank"` / `window.open` sign-in triggers in-place asynchronously (avoiding WebView2 `NewWindowRequested` re-entrancy stalls without needing a manual refresh).

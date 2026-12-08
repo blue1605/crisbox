@@ -20,3 +20,4 @@ pending-cookies.json
 Thumbs.db
 *.log
 *.tmp
+.sonar-config.json
