@@ -2,11 +2,11 @@ use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
-use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::aead::{Aead, AeadCore, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
-use pbkdf2::pbkdf2_hmac;
+use pbkdf2::pbkdf2_hmac_array;
 use rand::rngs::OsRng;
-use rand::RngCore;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use tauri::{AppHandle, Manager};
@@ -110,26 +110,23 @@ pub fn encrypt_crisbox_blob(plaintext: &[u8], passphrase: &str) -> Result<Vec<u8
         ));
     }
 
-    let mut salt = [0u8; SALT_LEN];
-    let mut nonce_bytes = [0u8; NONCE_LEN];
-    OsRng.fill_bytes(&mut salt);
-    OsRng.fill_bytes(&mut nonce_bytes);
+    let salt: [u8; SALT_LEN] = OsRng.gen();
+    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
 
-    let mut key = [0u8; 32];
-    pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), &salt, PBKDF2_ITERS, &mut key);
+    let mut key = pbkdf2_hmac_array::<Sha256, 32>(passphrase.as_bytes(), &salt, PBKDF2_ITERS);
 
     let mut header = Vec::with_capacity(HEADER_LEN);
     header.extend_from_slice(MAGIC);
     header.extend_from_slice(&PBKDF2_ITERS.to_be_bytes());
     header.extend_from_slice(&salt);
-    header.extend_from_slice(&nonce_bytes);
+    header.extend_from_slice(nonce.as_slice());
 
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| format!("Eroare la inițializarea cheii AES: {e}"))?;
     key.zeroize();
     let ciphertext = cipher
         .encrypt(
-            Nonce::from_slice(&nonce_bytes),
+            &nonce,
             Payload {
                 msg: plaintext,
                 aad: &header,
@@ -164,8 +161,7 @@ pub fn decrypt_crisbox_blob(blob: &[u8], passphrase: &str) -> Result<Vec<u8>, St
     let header = &blob[..HEADER_LEN];
     let ciphertext = &blob[HEADER_LEN..];
 
-    let mut key = [0u8; 32];
-    pbkdf2_hmac::<Sha256>(passphrase.as_bytes(), salt, iters, &mut key);
+    let mut key = pbkdf2_hmac_array::<Sha256, 32>(passphrase.as_bytes(), salt, iters);
 
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| format!("Eroare la inițializarea cheii AES: {e}"))?;
