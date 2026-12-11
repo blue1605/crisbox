@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-*(Targeted for `0.1.1`)*
+## [0.1.1] - 2026-12-11
 
 ### Added
 - **Offline status pill** (`#topbar-offline-pill`) in the top bar that alerts users when Windows reports loss of network connectivity (`offline` / `online` events).
@@ -17,11 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Improved keyboard and screen-reader accessibility: visible `:focus-visible` focus rings across buttons/inputs/services, `@media (prefers-reduced-motion: reduce)` support, and explicit `<label for="...">` / `aria-label` associations across Settings and Custom Service inputs.
 - Moved per-service `IndexedDB` directory cleanup onto `tokio::task::spawn_blocking` so async `clear_service_cache` never blocks the Tokio runtime.
 - Updated `scripts/build-clean-kit.mjs` to invoke `@tauri-apps/cli` directly via `process.execPath` (`shell: false`) instead of `npx` over `PATH`.
+- Unified EN/RO localization dictionaries into a single paired lookup table (`src/i18n.ts`), eliminating code duplication.
 
 ### Security
 - Updated `serde_json` to `1.0.157` (resolving advisory for deep JSON recursion/stack consumption) and cleared sensitive AES key buffers from memory using `zeroize`.
 - Enforced strict Zip-Bomb size/entry bounds, path-traversal checks, and profile allowlisting during encrypted backup import (`backup.rs`).
 - Added toast notification sanitization/rate-limiting (`notifications.rs`), strict `https:`/`http:` URL validation for custom services (`services.rs`), and symlink rejection checks (`webview_manager.rs`).
+- Replaced zero-initialized salt/nonce/key stack arrays in `backup.rs` with direct RNG and `pbkdf2_hmac_array` outputs (0 open CodeQL security alerts).
 
 ### Fixed
 - Kept Microsoft Outlook unauthenticated landing and sign-in redirects (`www.microsoft.com/*/outlook|signin|login|auth`, `go.microsoft.com/fwlink*`, `m365.cloud.microsoft`, `oauth.live.com`, `signup.live.com`) inside the CrisBox Outlook webview instead of opening the external browser.

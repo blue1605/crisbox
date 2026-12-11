@@ -19,7 +19,7 @@ It is designed as a lean, ad-free, zero-paywall alternative to Electron-based mu
 
 Download the latest build directly from [**GitHub Releases**](https://github.com/blue1605/crisbox/releases/latest):
 
-- **Installer (`CrisBox_0.1.0_x64-setup.exe`, ~2.6 MB)** — standard Windows per-user setup with Start Menu / Desktop shortcut support.
+- **Installer (`CrisBox_0.1.1_x64-setup.exe`, ~2.6 MB)** — standard Windows per-user setup with Start Menu / Desktop shortcut support.
 - **Portable (`crisbox.exe`, ~12.8 MB)** — single standalone executable; no installation required.
 
 > [!NOTE]
@@ -130,7 +130,7 @@ npm run build:kit
 
 Built outputs on Windows:
 - Portable executable: `src-tauri/target/release/crisbox.exe`
-- Windows installer (NSIS): `src-tauri/target/release/bundle/nsis/CrisBox_0.1.0_x64-setup.exe`
+- Windows installer (NSIS): `src-tauri/target/release/bundle/nsis/CrisBox_0.1.1_x64-setup.exe`
 
 ### Verification & Security Checks
 

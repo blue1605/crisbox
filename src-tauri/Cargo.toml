@@ -1,6 +1,6 @@
 [package]
 name = "crisbox"
-version = "0.1.0"
+version = "0.1.1"
 description = "CrisBox — client desktop nativ in Rust pentru mesagerie si webmail"
 authors = ["Cristi"]
 edition = "2021"
