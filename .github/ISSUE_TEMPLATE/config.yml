@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Community Feedback & Questions
+    url: https://github.com/blue1605/crisbox/discussions
+    about: Share general feedback, Windows setup results, or questions without opening a formal bug report.
+  - name: Security Vulnerability (Private)
+    url: https://github.com/blue1605/crisbox/blob/main/SECURITY.md
+    about: Please review SECURITY.md before reporting security-sensitive issues publicly.

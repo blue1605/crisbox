@@ -1,0 +1,33 @@
+name: Feature or service request
+description: Suggest a new feature, UX improvement, or built-in service
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Request category
+      options:
+        - New built-in service
+        - UI / UX / Accessibility
+        - RAM / Auto-Sleep
+        - Notifications / Tray
+        - Backup / Multi-PC
+        - Security / Privacy
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or workflow gap does this solve?
+      description: Explain how you currently work around this or what slows you down.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How would you like it to work?
+      description: Describe the expected behavior, UI, or service URL/behavior.
+    validations:
+      required: true
